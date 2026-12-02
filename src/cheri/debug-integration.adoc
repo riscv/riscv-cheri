@@ -229,6 +229,8 @@ As a result, the value of the `pc` and its metadata are UNSPECIFIED in debug mod
 
 However, {cheri_excep_name_pc}s must be impossible and `ASR-permission` must be granted in debug mode unless the hart has attempted to change its `pc` metadata since the last debug mode entry or since the last exception raised in debug mode.
 
+NOTE: Implementations may choose to set the `pc` to a `root-rx` capability upon debug mode entry and also upon exceptions raised in debug mode and allow `pc` updates from JALRs executed from the Program Buffer, or implementations may choose to hardwire the `pc` to `root-rx` in debug mode.
+
 On debug mode entry, <<dpc_y>> is updated with the capability in the `pc`, whose address field equals to the address of the next instruction to be executed upon debug mode exit as described in the _RISC-V Debug Specification_.
 
 When leaving debug mode, the value in <<dpc_y>> is unsealed if it is a {sentry_cap_uc} and is written to the `pc`.
