@@ -23,7 +23,12 @@ The bit ranges in <<cap_encoding_xlen64_field_table>> are relative to the 64-bit
 | SDP        | 63:60     | <<SDP-field64, Software-Defined Permissions>>.
 | AP         | 52:45     | <<AP-field, Architectural Permissions>>, see <<cap_perms_encoding64>>.
 | P          | 44        | <<p_bit, Pointer Mode>> (<<section_cheri_hybrid_ext>> only).
+ifdef::cheri_ratification_v1_only[]
+| G          | 43        | _Reserved zero_ (for future {cheri_levels1_ext_name} extension).
+endif::[]
+ifndef::cheri_ratification_v1_only[]
 | G          | 43        | <<zylevels1_gl_flag, Global (G) flag>> (<<section_zylevels1>> only).
+endif::[]
 | CT         | 27        | <<sec_cap_type, Capability Type field>>.
 | EF         | 26        | Exponent format for the <<section_cap_bounds,capability bounds>> decoding, see <<rvy64_uni_base_name_bndsenc_param_summary>>.
 | T[11:3]    | 25:17     | Top bound address field for the <<section_cap_bounds,capability bounds>> decoding, see <<rvy64_uni_base_name_bndsenc_param_summary>>.
@@ -42,11 +47,13 @@ When <<section_cheri_hybrid_ext>> is implemented:
 +
 * The <<p_bit>> is implemented, otherwise _reserved zero_.
 
+ifndef::cheri_ratification_v1_only[]
 <<section_zylevels1>>::
 When <<section_zylevels1>> is implemented:
 +
 * The <<zylevels1_gl_flag>> is implemented, otherwise _reserved zero_.
 * The <<AP-field>> includes <<zylevels1_lg_perm>> and <<zylevels1_sl_perm>>, otherwise both are _reserved zero_.
+endif::[]
 
 ==== Capability-Encoding Format Parameter Summary
 
@@ -85,8 +92,13 @@ Some bit patterns are _reserved_ because they encode illegal combinations of per
 | 3   | <<x_perm>>
 | 4   | <<asr_perm>>
 | 5   | <<lm_perm>>
+ifdef::cheri_ratification_v1_only[]
+| 6-7 | _Reserved zero_ (for future {cheri_levels1_ext_name} extension)
+endif::[]
+ifndef::cheri_ratification_v1_only[]
 | 6   | <<zylevels1_lg_perm>> (<<section_zylevels1>>)
 | 7   | <<zylevels1_sl_perm>> (<<section_zylevels1>>)
+endif::[]
 |==============================================================================
 
 NOTE: Future extensions that define new permissions must augment <<cap_perms_encoding64>> and follow the <<sec_perm_encoding_forward_compat>> rules.
@@ -94,13 +106,17 @@ NOTE: Future extensions that define new permissions must augment <<cap_perms_enc
 [NOTE]
 ====
 
-There are 9 bits in total allocated to the <<AP-field>> and the <<p_bit>>.
+There are 9 bits in total allocated to the <<AP-field>> and the
+ifdef::cheri_ratification_v1_only[<<p_bit>> (with `AP[7:6]` reserved).]
+ifndef::cheri_ratification_v1_only[<<p_bit>>.]
 
-* There are 18 valid combinations of C, W, R, LM, LG, and SL.
+ifdef::cheri_ratification_v1_only[* There are 9 valid combinations of C, W, R, and LM.]
+ifndef::cheri_ratification_v1_only[* There are 18 valid combinations of C, W, R, LM, LG, and SL.]
 * There are 5 valid combinations of X, ASR, and P.
 * The two groups are fully orthogonal.
 
-Therefore, there are 90 valid combinations encoded in 9 bits.
+ifdef::cheri_ratification_v1_only[Therefore, there are 45 valid combinations encoded in 9 bits.]
+ifndef::cheri_ratification_v1_only[Therefore, there are 90 valid combinations encoded in 9 bits.]
 
 Future extensions or capability-encoding formats may leverage these reserved patterns to implement a more compact joint <<AP-field>> and <<p_bit>> encoding that is fully _compatible for all software_ to increase the number of reserved bits.
 
@@ -584,5 +600,7 @@ This encoding is for an _Infinite Capability_ value, which grants all permission
 ^1^ If an infinite capability is used as a constant in either hardware or software, then the address field will typically be set to 0.
 If the address field is non-zero, then it is still referred to as the _Infinite Capability_, and it still authorizes all memory accesses.
 
-NOTE: Extensions that add `Reserved 1` permissions (such as <<section_zylevels1>>) do not change the encoding or meaning of the _Infinite Capability_ (`AP_MAX=0x3f`);
+NOTE: Extensions that add `Reserved 1` permissions
+ifndef::cheri_ratification_v1_only[(such as <<section_zylevels1>>)]
+do not change the encoding or meaning of the _Infinite Capability_ (`AP_MAX=0x3f`);
 all such permissions are granted by it (see <<sec_perm_encoding_forward_compat>>).

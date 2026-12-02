@@ -461,7 +461,7 @@ Permissions can be cleared when deriving a new capability value (using <<CLRPERM
 
 Extensions building on top of {cheri_base_ext_name} may define additional permissions.
 
-NOTE: An example of such an extension is <<section_zylevels1>>.
+ifndef::cheri_ratification_v1_only[NOTE: An example of such an extension is <<section_zylevels1>>.]
 
 [#r_perm,reftext="R-permission"]
 Read Permission \(R):: Allow reading data from memory.
@@ -486,7 +486,10 @@ If a capability grants <<r_perm>> and <<c_perm>>, but no <<lm_perm>>, then a cap
 +
 The <<lm_perm>> stripping behavior _only_ applies to valid loaded capabilities that are not sealed after all other checks.
 This ensures that capability loads of non-capability data do not modify the loaded value, and that <<lm_perm>> does not modify the permissions of sealed capabilities.
-Extensions such as <<section_zylevels1>> define additional load-time metadata reductions that also apply to sealed capabilities.
+Extensions
+ifdef::cheri_ratification_v1_only[can]
+ifndef::cheri_ratification_v1_only[such as <<section_zylevels1>>]
+define additional load-time metadata reductions that also apply to sealed capabilities.
 
 NOTE: Clearing a capability's <<lm_perm>> and <<w_perm>> allows sharing a read-only version of a data structure without making a copy.
 For example, if software removes <<lm_perm>> from a capability to a linked list, any pointers loaded through that capability will automatically lose their <<w_perm>>, preventing modification of the list content.
@@ -547,8 +550,8 @@ Extensions that define new permission bits may also introduce new dependency con
 Currently defined examples are:
 
 . <<section_cheri_hybrid_ext,{cheri_default_ext_name}>>, see <<zyhybrid_clrperm_table>>
-. <<section_zylevels1>>, see <<zylevels1-clrperm-rules>>
 ifndef::cheri_ratification_v1_only[]
+. <<section_zylevels1>>, see <<zylevels1-clrperm-rules>>
 . <<section_zyseal>>, see <<zyseal_ap_field>>
 endif::[]
 
@@ -622,7 +625,9 @@ This capability grants no permissions and any dereference raises an exception.
 
 The NULL capability is represented with 0 in _all_ fields in _all_ capability-encoding formats.
 
-Extensions that add permissions (such as <<section_zylevels1>>) must encode them such that the all-zero NULL capability grants no permissions.
+Extensions that add permissions
+ifndef::cheri_ratification_v1_only[(such as <<section_zylevels1>>)]
+must encode them such that the all-zero NULL capability grants no permissions.
 
 
 [#sec_cap_encoding_formats, reftext="capability-encoding format"]
