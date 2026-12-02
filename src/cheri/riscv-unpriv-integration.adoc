@@ -71,8 +71,8 @@ In addition to widening to YLEN, each register also gains a one-bit {ctag} which
 
 While capabilities in general-purpose registers authorize data memory accesses, the capability in <<pcc>> authorizes instruction fetches, and its metadata also restricts which operations (such as accessing CSRs or executing privileged instructions) the currently executing code may perform.
 Sequential execution, branches, and direct jumps update only the address field of <<pcc>> while retaining its metadata, whereas indirect jumps write a new capability from a general-purpose register into <<pcc>>.
-To support controlled transitions between distrusting code, a capability can be _sealed_ so that it cannot be modified or dereferenced, and can only be used as an indirect jump target that is automatically unsealed when written into <<pcc>>.
-Such a capability is known as a sealed entry point.
+To support controlled transitions between distrusting code, a capability can be <<sealed_cap,_sealed_>> so that it cannot be dereferenced, and can only be used as an immutable indirect jump target that is automatically unsealed when written into <<pcc>>.
+Such a capability is known as a _sealed entry point_.
 
 {cheri_base_ext_name} specifies the minimum required fields that the capability-encoding format must support, and their semantics.
 This version of {cheri_base_ext_name} defines only little-endian capability memory layouts.
@@ -292,7 +292,7 @@ Unlike <<section_cap_malformed,malformed bounds>>, an architectural top > 2^XLEN
 ==== Capability Type (CT)
 
 This metadata value indicates the type of the capability and determines which operations the capability authorizes.
-For example, the <<sec_cap_type>> can be used to _seal_ capabilities against modification, to provide control flow integrity, and to provide immutable software tokens.
+For example, the <<sec_cap_type>> can be used to <<sealed_cap,_seal_>> capabilities against tampering, to provide control flow integrity, and to provide software tokens.
 ifndef::cheri_ratification_v1_only[]
 Which capability types a given CHERI platform supports is a function of the extensions and <<sec_cap_encoding_formats>> in use.
 The capability-encoding format specifies a mapping between the CT field within the encoding and the architectural capability types.
@@ -308,9 +308,10 @@ ifndef::cheri_ratification_v1_only[All CHERI systems must support unsealed capab
 
 [#sealed_cap,reftext="sealed capability"]
 Sealed capabilities::
-Capabilities with `CT{ne}0` are sealed against modification and cannot be dereferenced to access memory.
-Instructions that operate on capabilities will produce an invalid capability if the source capability is sealed and the operation would result in altered address, bounds, or permissions.
-ifndef::cheri_ratification_v1_only[Extensions that extend the capability metadata must describe their interaction(s) with sealed capabilities.]
+Capabilities with `CT{ne}0` are _sealed_ and cannot be dereferenced to access memory.
+Sealing protects a capability's authority from modification.
+Instructions that operate on capabilities produce an invalid capability if the source capability is sealed and the operation would alter its authority.
+Extensions that add capability metadata fields must specify how they interact with sealed capabilities, and may allow those fields to be monotonically reduced while sealed.
 
 Sealing::
 Given a capability with `CT=0`,
@@ -341,9 +342,9 @@ ifdef::cheri_ratification_v1_only[NOTE: Future extensions will add more YUNSEAL`
 
 [#sentry_cap,reftext="{sentry_cap_uc}"]
 {sentry_cap_uc}::
-{sentry_caps_uc} provide *immutable* function pointers within a CHERI software system.
+Within a CHERI software system, {sentry_caps_uc} provide <<sealed_cap,sealed>> function pointers.
 ifndef::cheri_ratification_v1_only[]
-<<sealed_cap,Sealed capabilities>> are a natural foundation, providing immutability.
+<<sealed_cap,Sealed capabilities>> are a natural foundation for this.
 
 NOTE: Capabilities sealed with a specific <<sec_cap_type>> which can be unsealed when passed as an argument to <<JALR_CHERI>> are dubbed "sentries" (a portmanteau of "sealed entries").
 endif::[]
@@ -352,8 +353,8 @@ ifdef::cheri_ratification_v1_only[]
 NOTE: Such function pointers are sometimes known as "sentries", a contraction of "sealed entries".
 endif::[]
 
-Sentry capabilities can establish a form of control-flow integrity between mutually distrusting code.
-Because they are immutable, the jump target cannot be modified, ensuring that control flow can only enter at the specific address encoded in the capability and not elsewhere in a function.
+{sentry_caps_uc} can establish a form of control-flow integrity between mutually distrusting code.
+Because they are <<sealed_cap,sealed>>, the jump target cannot be modified, ensuring that control flow can only enter at the specific address encoded in the capability and not elsewhere in a function.
 
 A sealed entry point capability may be passed as the `{cs1}` argument to <<JALR_CHERI>>; an unsealed version of this capability value is written to the <<pcc>>.
 If `{cd}` is not `{creg}0`, the link capability written to `{cd}` is written as a <<sentry_cap>>.
@@ -391,9 +392,9 @@ ifdef::cheri_ratification_v1_only[]
 | Sealed entry point capability | 1                 | _Sealed_ capability that can be used as a function entry point or function return.
 endif::[]
 ifndef::cheri_ratification_v1_only[]
-| Unrestricted <<sentry_cap>>   | 1                 | Immutable _unrestricted sentry_ type for both _forward-edge_ and _backward-edge_ transitions.
-| Forward-edge  <<sentry_cap>>  | Extension-defined | Immutable _sentry_ type for _forward-edge_ transitions.
-| Backward-edge <<sentry_cap>>  | Extension-defined | Immutable _sentry_ type for _backward-edge_ transitions.
+| Unrestricted <<sentry_cap>>   | 1                 | Sealed _unrestricted sentry_ type for both _forward-edge_ and _backward-edge_ transitions.
+| Forward-edge  <<sentry_cap>>  | Extension-defined | Sealed _sentry_ type for _forward-edge_ transitions.
+| Backward-edge <<sentry_cap>>  | Extension-defined | Sealed _sentry_ type for _backward-edge_ transitions.
 endif::[]
 | All other values              | Reserved          | Reserved for future standard extensions or capability-encoding formats.
 |===
@@ -483,8 +484,9 @@ If <<c_perm>> is missing then the {ctag}s for capability loads and stores are re
 Load Mutable Permission (LM):: Allow preserving the <<w_perm>> of capabilities loaded from memory.
 If a capability grants <<r_perm>> and <<c_perm>>, but no <<lm_perm>>, then a capability loaded via this authorizing capability will have <<w_perm>> and <<lm_perm>> removed.
 +
-The permission stripping behavior _only_ applies to valid loaded capabilities and that are not sealed after all other checks.
-This ensures that capability loads of non-capability data do not modify the loaded value, and that sealed capabilities are not modified.
+The <<lm_perm>> stripping behavior _only_ applies to valid loaded capabilities that are not sealed after all other checks.
+This ensures that capability loads of non-capability data do not modify the loaded value, and that <<lm_perm>> does not modify the permissions of sealed capabilities.
+Extensions such as <<section_zylevels1>> define additional load-time metadata reductions that also apply to sealed capabilities.
 
 NOTE: Clearing a capability's <<lm_perm>> and <<w_perm>> allows sharing a read-only version of a data structure without making a copy.
 For example, if software removes <<lm_perm>> from a capability to a linked list, any pointers loaded through that capability will automatically lose their <<w_perm>>, preventing modification of the list content.
