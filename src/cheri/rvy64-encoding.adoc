@@ -58,7 +58,7 @@ When <<section_zylevels1>> is implemented:
 | EW          | {cap_rv64_exp_width} | Exponent width for the bounds encoding
 | CAP_MAX_E   | {cap_rv64_exp_max}   | Maximum exponent value
 | SDPLEN      | {cap_rv64_sdp_width} | Width of the <<SDP-field>>.
-| AP_MAX      | All ones             | Value of the <<AP-field>> giving maximum permissions
+| AP_MAX      | `0x3f`               | Value of the <<AP-field>> giving maximum permissions
 | AP_ENC      | full1                | Encoding scheme for the <<AP-field>> - all combinations are representable
 | REP_RANGE   | rc1                  | Whether out-of-bounds addresses are representable
 |==============================================================================
@@ -89,7 +89,7 @@ Some bit patterns are _reserved_ because they encode illegal combinations of per
 | 7   | <<zylevels1_sl_perm>> (<<section_zylevels1>>)
 |==============================================================================
 
-NOTE: Future extensions which define new permissions must augment <<cap_perms_encoding64>>.
+NOTE: Future extensions that define new permissions must augment <<cap_perms_encoding64>> and follow the <<sec_perm_encoding_forward_compat>> rules.
 
 [NOTE]
 ====
@@ -584,4 +584,5 @@ This encoding is for an _Infinite Capability_ value, which grants all permission
 ^1^ If an infinite capability is used as a constant in either hardware or software, then the address field will typically be set to 0.
 If the address field is non-zero, then it is still referred to as the _Infinite Capability_, and it still authorizes all memory accesses.
 
-NOTE: Permissions added by extensions (such as those of <<section_zylevels1>>) are presumed present in the _Infinite Capability_, which may involve redefining the AP_MAX value.
+NOTE: Extensions that add `Reserved 1` permissions (such as <<section_zylevels1>>) do not change the encoding or meaning of the _Infinite Capability_ (`AP_MAX=0x3f`);
+all such permissions are granted by it (see <<sec_perm_encoding_forward_compat>>).
