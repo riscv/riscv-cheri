@@ -554,6 +554,20 @@ endif::[]
 
 Capability-encoding formats may impose additional constraints to reduce the number of bits necessary to represent permissions.
 
+[#sec_perm_encoding_forward_compat, reftext="permission encoding forward compatibility"]
+===== Forward Compatibility of Permission Encodings
+
+Extensions that add permissions (or permission-like metadata fields) to an existing <<sec_cap_encoding_formats>> must keep capabilities compatible between a _base_ implementation and any _extended_ implementation with a superset of those extensions:
+
+* Every legal permission set on the base implementation must have the same encoding within the capability on the extended implementation.
+* Every non-reserved metadata encoding on the base implementation must remain valid on the extended implementation, granting all new `Reserved 1` permissions from the <<acperm_bit_field,capability permissions bit field>> _whose dependencies hold_ and clearing all new `Reserved 0` permissions.
+* Any new permission combination introduced by the extended implementation (clearing a `Reserved 1` permission whose dependencies hold, or granting a `Reserved 0` permission) must use an encoding that is reserved on the base implementation.
+  As a result, such capabilities fail <<section_cap_integrity,integrity checks>> on the base implementation.
+
+NOTE: More formally, for a base implementation _B_ and an extended implementation _E_ using the same <<sec_cap_encoding_formats>>, let `encode` and `decode` map between the expanded <<acperm_bit_field,capability permissions bit field>> (as returned by <<GCPERM>>, where unimplemented `Reserved 1` bits read as `1`) and the capability metadata.
+Let `legalize_E` enforce _E_'s <<sec_permission_transitions,permission dependency rules>> and encoding-format constraints, clearing any newly implemented `Reserved 1` bits whose dependencies do not hold on _E_.
+Then `encode_B(p) == encode_E(legalize_E(p))` for every permission bitmap `p` legal on _B_, and `decode_E(m) == legalize_E(decode_B(m))` for every non-reserved metadata encoding `m` on _B_.
+
 [#SDP-field, reftext="SDP field"]
 ==== Software-Defined Permissions (SDP)
 The metadata also contains an encoding-dependent number of software-defined permission (SDP) bits.
@@ -644,7 +658,7 @@ NOTE: The default settings all match <<rv64y_cap_description>>.
 | CAP_MAX_E   | integer values       | {cap_rv64_exp_max}   | Maximum exponent value
 | REP_RANGE   | rc1/r0               | rc1                  | Whether out-of-bounds addresses are representable
 4+| *Parameters used for permissions encoding in the <<AP-field>>*
-| AP_MAX      | integer values       | all ones             | Value of the <<AP-field>> giving maximum permissions
+| AP_MAX      | integer values       | `0x3f`               | Value of the <<AP-field>> giving maximum permissions
 | AP_ENC      | full<suffix>/ part<suffix>| full1             | Encoding scheme for the <<AP-field>>
 |==============================================================================
 
