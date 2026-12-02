@@ -35,7 +35,10 @@ Description::
  Therefore, it is possible that requesting to clear a permission also clears others, but <<CLRPERM>> will never _add_ new permissions.
 . Copy `{cs1}` to `{cd}`, and update the <<AP-field>> and <<SDP-field>> with the newly calculated versions.
 . Set `{cd}.tag=0` if `{cs1}` is sealed and any bits in the <<AP-field>> or <<SDP-field>> were affected by <<CLRPERM>>.
-.. Extensions such as <<section_zylevels1>> add metadata fields that are reduced by <<CLRPERM>> without setting `{cd}.tag=0`, even when `{cs1}` is sealed.
+.. Extensions
+ifdef::cheri_ratification_v1_only[can]
+ifndef::cheri_ratification_v1_only[such as <<section_zylevels1>>]
+add metadata fields that are reduced by <<CLRPERM>> without setting `{cd}.tag=0`, even when `{cs1}` is sealed.
 . Set `{cd}.tag=0`, `{cd}.AP=0`, `{cd}.SDP=0`, and `{cd}.P=0`^1^ if `{cs1}` fails any <<section_cap_integrity,integrity>> checks.
 
 ^1^ If {cheri_default_ext_name} is implemented.
