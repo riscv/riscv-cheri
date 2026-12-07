@@ -20,6 +20,7 @@ Address operands passed to them are received as XLEN-bit values, and so the meta
 A future extension may add CHERI checks to these instructions.
 
 [#hstatus_y,reftext="hstatus"]
+=== Hypervisor Status Register (hstatus)
 
 NOTE: The {cheri_base_ext_name} field is not currently defined in G-stage PTEs and so remains reserved.
  A future extension may define this field to allow the hypervisor to control access to capabilities for guest OS translations.
@@ -36,6 +37,9 @@ It is writeable if {cheri_priv_crg_ext} is implemented, otherwise it is read-onl
 NOTE: The {cheri_priv_crg_ext} extension can only be enabled in the guest when <<hstatus_y>>.{pte_cap_fc_enable} is set, which gives the guest the ability to program <<vsstatus_y>>.{pte_cap_fc_enable}.
 
 If <<hstatus_y>>.{pte_cap_fc_enable} is changed, executing an HFENCE.VVMA instruction with _rs1_=`x0` and _rs2_=`x0` suffices to synchronize with respect to the altered interpretation of VS-stage PTEs' _pte_._{rv64y_pte4_field_name_lc}_ field for the currently active VMID.
+
+Field GVA (Guest Virtual Address) is written by the implementation whenever a trap is taken into HS-mode.
+The definition of GVA is extended to include CHERI faults ({cheri_excep_name_pc}, {cheri_excep_name_ld}, {cheri_excep_name_st}, {cheri_excep_name_pte_ld}, and {cheri_excep_name_pte_st}).
 
 [[hstatusreg]]
 .Hypervisor status register (`hstatus`) when HSXLEN=64.
