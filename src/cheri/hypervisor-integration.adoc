@@ -41,6 +41,8 @@ If <<hstatus_y>>.{pte_cap_fc_enable} is changed, executing an HFENCE.VVMA instru
 Field GVA (Guest Virtual Address) is written by the implementation whenever a trap is taken into HS-mode.
 The definition of GVA is extended to include CHERI faults ({cheri_excep_name_pc}, {cheri_excep_name_ld}, {cheri_excep_name_st}, {cheri_excep_name_pte_ld}, and {cheri_excep_name_pte_st}).
 
+NOTE: There is no current usage model which passes CHERI faults to HS-mode, and so the expected behaviour is to set the relvant bits in `hedeleg` to delegate CHERI faults to VS-mode.
+
 [[hstatusreg]]
 .Hypervisor status register (`hstatus`) when HSXLEN=64.
 [wavedrom,, svg,subs=attributes+]
