@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import sys
-from rvy_instruction_encodings import get_custom3_insts
+from rvy_instruction_encodings import CellType, get_custom3_insts
+
+IMM_FIELDS = {(31, 20): "imm12", (31, 25): "imm12hi", (11, 7): "imm12lo"}
 
 def generate_riscv_opcodes():
     instructions = get_custom3_insts()
@@ -14,7 +16,10 @@ def generate_riscv_opcodes():
         cells_ascending = sorted(insn.cells, key=lambda c: c.start)
         for cell in cells_ascending:
             if not cell.is_fixed:
-                if cell.start == 11 and cell.end == 7:
+                # Immediates use the riscv-opcodes field names for their bit ranges.
+                if cell.cell_type == CellType.IMM and (cell.start, cell.end) in IMM_FIELDS:
+                    args.append(IMM_FIELDS[(cell.start, cell.end)])
+                elif cell.start == 11 and cell.end == 7:
                     args.append("rd")
                 elif cell.start == 19 and cell.end == 15:
                     args.append("rs1")
