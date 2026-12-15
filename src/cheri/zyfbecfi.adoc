@@ -1,0 +1,61 @@
+
+[#section_zyfbecfi,reftext="{cheri_fbecfi_ext_name}"]
+== "{cheri_fbecfi_ext_name}" Extension for Forwards and Backwards Edge CFI
+
+IMPORTANT: {not_v1_ratification_package_experimental}
+
+The {cheri_fbecfi_ext_name} (Forwards Backward Edge CFI) extension:
+
+. Defines new values of the CT field:
+.. At least one new value is to allow a variant of {sentry_caps_lc} which can only be used for function calls, called a _forward-edge_ <<sentry_cap>>.
+.. At least one new value is to allow a variant of {sentry_caps_lc} which can only be used for function returns, called a _backward-edge_ <<sentry_cap>>.
+.. CT=1 represents _both_ a _forward-edge_ and a _backward-edge_ <<sentry_cap>> and is now called an _unrestricted_ <<sentry_cap>>.
+. Extends the behavior of JALR to handle the new variants, and reject incorrectly used ones.
+
+<<SENTRY>> from the base ISA allows the creation of capabilities with CT = 1.
+{cheri_fbecfi_ext_name} needs a method of creating capabilities with the newly defined CT values.
+<<section_zyseal>> is a suitable extension for this.
+
+NOTE: In the future a different extension may be used to the newly defined CT values, so <<section_zyseal>> is not implied by {cheri_fbecfi_ext_name} .
+
+=== Interaction with <<JALR_CHERI>>
+
+These two steps are added to the description of JALR.
+
+. If `{cd}`≠x0, `{cs1}` is _sealed_, and `{cs1}` is not a _forward-edge_ <<sentry_cap>>, then the behavior is _reserved_^1^.
+. If `{cd}=x0`, `{cs1}` is the link register , `{cs1}` is _sealed_, and `{cs1}` is not a _backward-edge_ <<sentry_cap>>, then the behavior is _reserved_^1^.
+
+^1^ The recommended behavior is to set the {ctag} of the target <<pcc>> to zero _before_ jumping to it.
+ The target <<pcc>> is otherwise calculated as normal by <<JALR_CHERI>>.
+
+NOTE: If an extension is added that takes the exception for bad targets on the branch/jump instruction instead of at the target, then such an extension should also take an exception on the JALR for an incorrect <<sentry_cap>> type.
+
+=== Interaction with {rv64y_uni_base_name}
+
+The {rv64y_uni_base_name} capability encoding format extends the CT field to 2-bits, occupying bits [28:27] and defines the following types, including those defined in the base ISA for completeness:
+
+[#table_capability_types_fbecfi_rv64lya]
+.Standard capability type mapping
+[width="100%",options=header,align=left,cols="2,1,4"]
+|===
+| Type Name                     | Integer Value | Description
+| Unsealed                      | 0             | _Unsealed_ capability granting access to memory
+| Unrestricted <<sentry_cap>>   | 1             | Sealed _unrestricted sentry_ type for both _forward-edge_ and _backward-edge_ transitions.
+| Forward-edge  <<sentry_cap>>  | 2             | Sealed <<sentry_cap>> type for _forward-edge_ transitions.
+| Backward-edge <<sentry_cap>>  | 3             | Sealed <<sentry_cap>> type for _backward-edge_ transitions.
+|===
+
+NOTE: A future privileged version of {cheri_fbecfi_ext_name} may add a control to restrict or disable use of capabilities sealed with CT=1.
+
+NOTE: Future extensions may further extend the CT field and add more types.
+
+=== Interaction with {rv32y_uni_base_name}
+
+The {rv32y_uni_base_name} capability encoding format extends the CT field to 2-bits, occupying bits [21:20].
+
+The same types from <<table_capability_types_fbecfi_rv64lya>> are used.
+
+=== Interaction with CHERIoT
+
+CHERIoT formats do not support Unrestricted <<sentry_cap>> types, and support multiple forwards and multiple backwards edge CT values.
+See <<sec_zycheriot_unpriv_otypes>>.
