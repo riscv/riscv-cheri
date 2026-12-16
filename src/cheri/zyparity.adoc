@@ -1,0 +1,96 @@
+
+[#section_zyparity,reftext="{cheri_parity_ext_name}"]
+== "{cheri_parity_ext_name}" Extension for CHERI Capability Parity Protection
+
+IMPORTANT: {not_v1_ratification_package_experimental}
+
+This extension improves the integrity of capabilities by adding single bit parity protection.
+
+NOTE: A future extension could add more additional bits to give enhanced protection, for example, by having separate parity bits for the address and for the metadata.
+
+It allocates a single bit, called PTY, in the capability encoding format which gives an even number of ones in the YLEN-bit address and metadata of the capability.
+
+Therefore a new integrity check rule is added:
+
+* The number of bits set to one in the YLEN-bit capability is even.
+
+NOTE: The {ctag} cannot be included in the check as if the {ctag} is zero then the PTY bit represents data and not capability metadata.
+
+[NOTE]
+====
+The purpose of this extension is to improve the integrity of capabilities.
+The choice between even or odd parity is arbitrary, both detect an odd number of single-bit faults only.
+Certain single-bit faults can have a large impact on the decoding of bounds or permissions.
+In particular, the bounds decoding is greatly affected setting the EF bit from <<cap_encoding_xlen64_field_table>>.
+Fault tolerant implementations are likely to add parity or ECC into the pipeline, caches, and bus interconnect.
+This extension gives basic fault protection throughout the entire CPU and SoC, and enhances the efficacy of additional parity or ECC protection.
+====
+
+=== Interaction With Capability Manipulation Instructions
+
+{cheri_parity_ext_name} makes optional integrity checks on valid capability source operands mandatory.
+
+NOTE: Integrity checks on implementations which don't support {cheri_parity_ext_name} are currently optional,
+ except for the integrity check performed by <<CBLD>> on `{cs2}` which is always mandatory.
+The instruction definitions state whether integrity checks are optional, mandatory or not required.
+Specifically note that <<CMV>> is defined to propagate capabilities which fail integrity checks, and so the PTY bit is simply copied from source to destination.
+
+Every capability manipulation instruction, other than <<CMV>>, which writes a valid capability to a register, a CSR, the <<pcc>> or memory must set PTY correctly so that the integrity check passes.
+
+Every capability manipulation instruction which reads a valid capability as a source operand, but writes an invalid capability due to a check failing must set PTY correctly as if the output capability were valid.
+
+Every capability manipulation instruction which only receives invalid capabilities as source operands, and propagates a capability to the output, keeps the PTY bit of the input value.
+
+NOTE: Some capability manipulation instructions can be reused for XLEN-bit non-capability data, such as <<CADD>>, <<SH1ADD_CHERI>> etc.
+ This rule means that they remain usable for this purpose when {cheri_parity_ext_name} is implemented.
+
+xref:table_zyparity_insns[xrefstyle=short] shows the effect on each capability manipulation instruction.
+
+.Effect of {cheri_parity_ext_name} on capability manipulation instructions which can write a valid capability
+[#table_zyparity_insns,width="100%",options=header,cols="4,2,3,4"]
+|===
+| Instruction | Extension | Integrity check of valid source capability | PTY of the written capability
+| <<CADD>>, <<CADDI>>, <<SCADDR>> | {cheri_base_ext_name} | Mandatory | Recalculated^1^
+| <<ADD_UW_CHERI>>, <<SH1ADD_CHERI>> (and the other `SHxADD` and `SHxADD.UW` variants) | Zba | Mandatory | Recalculated^1^
+| <<SCBNDS>>, <<SCBNDSI>>, <<SCBNDSR>> | {cheri_base_ext_name} | Mandatory | Recalculated^1^
+| <<SCBNDSRD>> | {rvy_bndsrdw_insn_ext_name} | Mandatory | Recalculated^1^
+| <<CLRPERM>> | {cheri_base_ext_name} | Mandatory | Recalculated^1^
+| <<SCMODE>> | {cheri_default_ext_name} | Mandatory | Recalculated^1^
+| <<SENTRY>>, <<YSUNSEAL>> | {cheri_base_ext_name} | Mandatory | Recalculated^1^
+| <<YSEAL>>, <<YUNSEAL>> | {cheri_seal_ext_name} | Mandatory | Recalculated^1^
+| <<CBLD>> | {cheri_base_ext_name} | Mandatory (`{cs2}`, as without {cheri_parity_ext_name}) | Recalculated^1^
+| <<CMV>> | {cheri_base_ext_name} | None, it propagates capabilities which fail integrity checks | Unchanged, copied from the source
+|===
+
+^1^ The PTY bit is recalculated if the source capability is valid, and propagated if it is invalid following the rule above.
+
+=== Interaction with Root Capabilities
+
+All root capability values must have PTY set correctly.
+
+=== Interaction With Capability Memory Access Instructions
+
+<<LOAD_CAP>> and <<STORE_CAP>> propagate capabilities even if they fail integrity checks, and so they do not check or recalculate PTY.
+The PTY bit written to the destination register or to memory is the value read from the source, with one exception:
+
+* If <<LOAD_CAP>> modifies the capability metadata while loading it (for example by clearing permissions) and the {ctag} written to the destination register is set to one, then PTY must be recalculated so that the YLEN-bit value written to the destination register has even parity.
+
+NOTE: Currently no extensions cause <<STORE_CAP>> to modify valid capability metadata when storing it to memory.
+ If future extensions do this, then the PTY value must be recalculated.
+
+If the {ctag} written to the destination register is zero, PTY is data and is the value read from memory.
+
+NOTE: Every capability memory access instruction, such as <<LOAD_CAP>>, <<STORE_CAP>>, <<AMOSWAP_CAP>>, can be reused to handle naturally aligned YLEN-bit non-capability data.
+ These rules ensure that this usage model is not affected by implementing {cheri_parity_ext_name}.
+
+=== Interaction with {rv64y_uni_base_name}
+
+Bit 94 of the YLEN-bit capability (bit 30 of the metadata) is allocated as PTY.
+
+=== Interaction with {rv32y_uni_base_name}
+
+Bit 55 of the YLEN-bit capability (bit 23 of the metadata) is allocated as PTY.
+
+=== Interaction with CHERIoT
+
+TBD
