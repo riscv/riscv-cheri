@@ -717,7 +717,7 @@ if __name__ == "__main__":
     with open(args.isa, newline="") as isaFile:
         reader = csv.reader(isaFile, delimiter=",")
         header = next(reader)
-        assert header[2] == "Extension"
+        assert header[1] == "Extension"
         rows = [row for row in reader]
         # extensions = list(sorted(set(row[1] for row in rows)))
         tables = [
