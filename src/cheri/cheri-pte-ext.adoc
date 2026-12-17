@@ -20,7 +20,7 @@ endif::[]
 
 The {cheri_priv_crg_ext} extension is enabled when the `sstatus.{pte_cap_fc_enable}` bit is set to 1.
 
-When `sstatus.{pte_cap_fc_enable}`=0, only _pte_._{rv64y_pte4_field_name_lc}[3]_ (_pte_._{pte_cap_rw_name_lc}_) has meaning: it completely enables or disables storing capabilities to the page, as defined in xref:section_pte_rvy[xrefstyle=full].
+When `sstatus.{pte_cap_fc_enable}`=0, only _pte_._{rv64y_pte4_field_name_lc}[3]_ (_pte_._{pte_cap_rw_name_lc}_) has meaning: it controls capability loads and stores to the page, as defined in xref:section_pte_rvy[xrefstyle=full].
 When `sstatus.{pte_cap_fc_enable}`=1, the entire _pte_._{rv64y_pte4_field_name_lc}_ field is redefined as described in this chapter.
 
 The extension adds the ability for S-mode software to quickly enable trapping loads of capabilities from all pages of memory, incrementally allow loads of capabilities from such pages, and track stores of capabilities to all pages of memory.
@@ -48,7 +48,7 @@ After changing `sstatus.{pte_cap_fc_enable}`, executing an SFENCE.VMA instructio
 ====
 Setting `sstatus.{pte_cap_fc_enable}` is only required once per OS instance.
 
-If any applications running under the OS require capability access without revocation, then the setting of `sstatus.{pte_cap_fc_enable}=0` and _pte_._{cheri_base_ext_name_lc}_=1 can be replicated with:
+If any applications running under the OS require capability access without revocation, then the setting of `sstatus.{pte_cap_fc_enable}=0` and _pte_._{pte_cap_rw_name_lc}_=1 can be replicated with:
 
 * _pte_._{pte_cap_w_name_lc}_ = 1, and
 * _pte_._{pte_cap_dirty_name_lc}_ = 1
