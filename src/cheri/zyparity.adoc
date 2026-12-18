@@ -4,24 +4,29 @@
 
 IMPORTANT: {not_v1_ratification_package_experimental}
 
-This extension improves the integrity of capabilities by adding single bit parity protection.
+This extension improves the integrity of capabilities by adding two bits of interleaved parity protection.
 
-NOTE: A future extension could add more additional bits to give enhanced protection, for example, by having separate parity bits for the address and for the metadata.
+It allocates a 2-bit field, called PTY, in the capability encoding format:
 
-It allocates a single bit, called PTY, in the capability encoding format which gives an even number of ones in the YLEN-bit address and metadata of the capability.
+* PTY[0] is allocated to an even bit position in the capability, and gives an even number of ones in the even-numbered bits (bits 0, 2, 4, ... YLEN-2) of the capability.
+* PTY[1] is allocated to an odd bit position in the capability, and gives an even number of ones in the odd-numbered bits (bits 1, 3, 5, ... YLEN-1) of the capability.
+
+The parity covers the whole YLEN-bit capability, that is, both the address and the metadata, including PTY itself.
 
 Therefore a new integrity check rule is added:
 
-* The number of bits set to one in the YLEN-bit capability is even.
+* The number of bits set to one in the even-numbered bits of the YLEN-bit capability is even, and the number of bits set to one in the odd-numbered bits of the YLEN-bit capability is even.
 
-NOTE: The {ctag} cannot be included in the check as if the {ctag} is zero then the PTY bit represents data and not capability metadata.
+NOTE: The {ctag} cannot be included in the check as if the {ctag} is zero then the PTY bits represent data and not capability metadata.
+ See <<section_zyparity_analysis>> for the effect of faults which flip the {ctag}.
 
 [NOTE]
 ====
 The purpose of this extension is to improve the integrity of capabilities.
-The choice between even or odd parity is arbitrary, both detect an odd number of single-bit faults only.
+The choice between even or odd parity is arbitrary.
 Certain single-bit faults can have a large impact on the decoding of bounds or permissions.
 In particular, the bounds decoding is greatly affected setting the EF bit from <<cap_encoding_xlen64_field_table>>.
+Faults in the upper address bits move the capability to a different region of memory, and so the address is protected as well as the metadata.
 Fault tolerant implementations are likely to add parity or ECC into the pipeline, caches, and bus interconnect.
 This extension gives basic fault protection throughout the entire CPU and SoC, and enhances the efficacy of additional parity or ECC protection.
 ====
@@ -33,13 +38,13 @@ This extension gives basic fault protection throughout the entire CPU and SoC, a
 NOTE: Integrity checks on implementations which don't support {cheri_parity_ext_name} are currently optional,
  except for the integrity check performed by <<CBLD>> on `{cs2}` which is always mandatory.
 The instruction definitions state whether integrity checks are optional, mandatory or not required.
-Specifically note that <<CMV>> is defined to propagate capabilities which fail integrity checks, and so the PTY bit is simply copied from source to destination.
+Specifically note that <<CMV>> is defined to propagate capabilities which fail integrity checks, and so the PTY field is simply copied from source to destination.
 
 Every capability manipulation instruction, other than <<CMV>>, which writes a valid capability to a register, a CSR, the <<pcc>> or memory must set PTY correctly so that the integrity check passes.
 
 Every capability manipulation instruction which reads a valid capability as a source operand, but writes an invalid capability due to a check failing must set PTY correctly as if the output capability were valid.
 
-Every capability manipulation instruction which only receives invalid capabilities as source operands, and propagates a capability to the output, keeps the PTY bit of the input value.
+Every capability manipulation instruction which only receives invalid capabilities as source operands, and propagates a capability to the output, keeps the PTY field of the input value.
 
 NOTE: Some capability manipulation instructions can be reused for XLEN-bit non-capability data, such as <<CADD>>, <<SH1ADD_CHERI>> etc.
  This rule means that they remain usable for this purpose when {cheri_parity_ext_name} is implemented.
@@ -58,11 +63,31 @@ xref:table_zyparity_insns[xrefstyle=short] shows the effect on each capability m
 | <<SCMODE>> | {cheri_default_ext_name} | Mandatory | Recalculated^1^
 | <<SENTRY>>, <<YSUNSEAL>> | {cheri_base_ext_name} | Mandatory | Recalculated^1^
 | <<YSEAL>>, <<YUNSEAL>> | {cheri_seal_ext_name} | Mandatory | Recalculated^1^
-| <<CBLD>> | {cheri_base_ext_name} | Mandatory (`{cs2}`, as without {cheri_parity_ext_name}) | Recalculated^1^
+| <<CBLD>> | {cheri_base_ext_name} | Mandatory, except that PTY of `{cs2}` is not checked | Recalculated if `{cd}.tag` is set, otherwise copied from `{cs2}`
 | <<CMV>> | {cheri_base_ext_name} | None, it propagates capabilities which fail integrity checks | Unchanged, copied from the source
 |===
 
-^1^ The PTY bit is recalculated if the source capability is valid, and propagated if it is invalid following the rule above.
+^1^ The PTY field is recalculated if the source capability is valid, and propagated if it is invalid following the rule above.
+
+==== Interaction With {CBLD}
+
+The mandatory integrity check which <<CBLD>> performs on `{cs2}` does not include the parity check, and so the PTY field of `{cs2}` is ignored when deciding whether to set `{cd}.tag`.
+All other integrity checks on `{cs2}` are still performed.
+
+If <<CBLD>> sets `{cd}.tag`, then PTY is recalculated so that `{cd}` passes the parity check.
+Otherwise, `{cd}` is not a valid capability, and PTY is copied from `{cs2}`.
+
+[NOTE]
+====
+<<CBLD>> is typically used to rebuild capabilities from data which does not have a {ctag}, such as capabilities restored from swap, or built from integer values using <<SCHI>>.
+Because <<CBLD>> ignores PTY of `{cs2}` and recalculates it, software never needs to calculate or check PTY.
+As a result, the protection scheme could be implementation defined and not exposed to software, for example by using a different number of bits or a different code.
+
+The exception is capabilities which are swapped out to disk.
+They are stored as data, and so <<CBLD>> does not detect faults which happened while they were swapped out.
+Software can choose to check the parity of these capabilities after swapping them back in, before using <<CBLD>>.
+Alternatively, a future extension could add a variant of <<CBLD>> which does check the parity of `{cs2}`.
+====
 
 === Interaction with Root Capabilities
 
@@ -71,9 +96,9 @@ All root capability values must have PTY set correctly.
 === Interaction With Capability Memory Access Instructions
 
 <<LOAD_CAP>> and <<STORE_CAP>> propagate capabilities even if they fail integrity checks, and so they do not check or recalculate PTY.
-The PTY bit written to the destination register or to memory is the value read from the source, with one exception:
+The PTY field written to the destination register or to memory is the value read from the source, with one exception:
 
-* If <<LOAD_CAP>> modifies the capability metadata while loading it (for example by clearing permissions) and the {ctag} written to the destination register is set to one, then PTY must be recalculated so that the YLEN-bit value written to the destination register has even parity.
+* If <<LOAD_CAP>> modifies the capability metadata while loading it (for example by clearing permissions) and the {ctag} written to the destination register is set to one, then PTY must be recalculated so that the YLEN-bit value written to the destination register passes the parity check.
 
 NOTE: Currently no extensions cause <<STORE_CAP>> to modify valid capability metadata when storing it to memory.
  If future extensions do this, then the PTY value must be recalculated.
@@ -85,12 +110,62 @@ NOTE: Every capability memory access instruction, such as <<LOAD_CAP>>, <<STORE_
 
 === Interaction with {rv64y_uni_base_name}
 
-Bit 94 of the YLEN-bit capability (bit 30 of the metadata) is allocated as PTY.
+Bits 95:94 of the YLEN-bit capability (bits 31:30 of the metadata) are allocated as PTY[1:0].
 
 === Interaction with {rv32y_uni_base_name}
 
-Bit 55 of the YLEN-bit capability (bit 23 of the metadata) is allocated as PTY.
+Bits 55:54 of the YLEN-bit capability (bits 23:22 of the metadata) are allocated as PTY[1:0].
 
 === Interaction with CHERIoT
 
 TBD
+
+[#section_zyparity_analysis]
+=== Fault Resistance Analysis
+
+This section is informative.
+
+Two 2-bit schemes were considered:
+
+* _Interleaved parity_, as specified above, where PTY[0] is the parity of the even-numbered bits and PTY[1] is the parity of the odd-numbered bits.
+* _Hamming weight modulo 4_, where the number of ones in the capability is stored modulo 4.
+
+<<table_zyparity_fault_detection>> shows the probability of detecting each class of fault for the two schemes, and also for a single parity bit over the whole capability.
+A fault in which _k_ bits flip is detected if the integrity check fails.
+
+* _Random_ faults flip _k_ distinct bits chosen at random, in a capability whose value is random.
+* _Adjacent_ faults flip _k_ consecutive bits.
+* _Unidirectional_ faults flip _k_ distinct bits chosen at random, all in the same direction (all from zero to one, or all from one to zero), as is typical of some fault injection techniques.
+
+.Probability of detecting faults which flip _k_ bits of a capability
+[#table_zyparity_fault_detection,width="100%",options=header,cols="3,1,2,2,2"]
+|===
+| Fault class | _k_ | Single parity bit | Interleaved parity | Hamming weight modulo 4
+| Random         | odd     | 100% | 100% | 100%
+| Random         | even    | 0%   | ~50% | 50%
+| Random         | average for 1 to 6 | 50% | ~75% | 75%
+| Adjacent       | 2       | 0%   | 100% | 50%
+| Adjacent       | 3       | 100% | 100% | 100%
+| Adjacent       | 4       | 0%   | 0%   | 50%
+| Unidirectional | 2       | 0%   | ~50% | 100%
+| Unidirectional | 3       | 100% | 100% | 100%
+| Unidirectional | 4       | 0%   | ~50% | 0%
+|===
+
+NOTE: The approximate values for interleaved parity depend on how the flipped bits are split between the even and odd positions.
+ For example, two random flips in a 128-bit capability are detected with a probability of 64/127 (50.4%), which is when they flip one even and one odd bit.
+
+Against random faults both 2-bit schemes detect about 75% of faults of up to 6 bits, compared to 50% for a single parity bit.
+They differ for other fault classes.
+Interleaved parity detects all faults of two adjacent bits, which is a likely result of a physically localized fault, whereas Hamming weight modulo 4 detects all unidirectional faults of two bits.
+Neither scheme detects every fault of four bits.
+
+Interleaved parity is specified because, on average, it detects faults about as well as Hamming weight modulo 4, and it is much cheaper to implement: each bit is an XOR tree, whereas Hamming weight modulo 4 requires a population count, which needs adders.
+
+Faults which flip the {ctag} are not covered by PTY, as the {ctag} is not included in the parity calculation:
+
+* Flipping the {ctag} from one to zero turns a capability into data.
+This does not grant authority, but the capability can no longer be used.
+* Flipping the {ctag} from zero to one turns data into a capability.
+If the data was not previously a valid capability, then each parity check passes with a probability of 50%, so the integrity check fails with a probability of at least 75%.
+The other integrity checks, such as for malformed bounds and invalid permissions, can also fail, which increases the probability of detection.
