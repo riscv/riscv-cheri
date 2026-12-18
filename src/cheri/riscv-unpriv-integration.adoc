@@ -919,7 +919,7 @@ Instruction fetches and data memory accesses raise a CHERI exception if any of t
 * The authorizing capability must not be sealed.
 * All <<section_cap_integrity,integrity>> checks on the authorizing capability must pass.
 * All bytes of the access must be in <<sec_cap_bounds_overview,bounds>>.
-* The virtual address in the authorizing capability must not be invalid if virtual memory is enabled.
+* The lowest byte of the access must not be invalid if virtual memory is enabled and the authorizing capability's bounds are not <<infinite_bounds,infinite>>.
 * The authorizing capability must grant the required <<AP-field,permissions>>:
 ** All instruction fetches require <<x_perm>> in <<pcc>>.
 ** All load instructions require <<r_perm>> and are authorized by the capability in `{cs1}`.
@@ -1188,9 +1188,9 @@ These rules affect the following <<rv32,base ISA>> instructions listed in <<tab_
 
 * Whenever the address field of the <<pcc>> is modified, it is _always_ updated using the semantics of the <<SCADDR>> instruction.
   This includes adding an offset to the <<pcc>> from direct jumps and branches for both the target address and the link register.
-  In this case, e.g., `new_{pcc} = {SCADDR}(old_{pcc}, offset)`
+  In this case, e.g., `new_{pcc} = {SCADDR}(old_{pcc}, old_{pcc}.address + offset)`
 * <<JALR_CHERI>> copies `{cs1}` into the <<pcc>>, and increments the address field with the offset.
-  In this case, e.g., `new_{pcc} = {SCADDR}(Unseal({cs1}), offset)`
+  In this case, e.g., `new_{pcc} = {SCADDR}(Unseal({cs1}), ({cs1}.address + offset) & ~1)`
 
 NOTE: Using {SCADDR} to update the <<pcc>> address can cause the target <<pcc>> {ctag} to be set to 0, that raises a _{cheri_excep_name_pc}_ on the target instruction.
 
@@ -1320,8 +1320,6 @@ include::insns/jal_16bit.adoc[]
 endif::[]
 include::insns/jalr_16bit.adoc[]
 
-endif::[]
-
 ==== Zca HINT Encodings
 
 In {cheri_base_ext_name}, executing a Zca HINT with _rd_{ne}``x0`` that adds zero to _rd_, or shifts _rd_ by zero places as ordinary arithmetic would overwrite _rd_ with the metadata and {ctag} set to zero.
@@ -1332,6 +1330,8 @@ Therefore each of these encodings is redefined to execute as a NOP under {cheri_
 * `C.SLLI` with _rd_{ne}``x0`` and _shamt_=0
 * `C.SRLI` with _shamt_=0
 * `C.SRAI` with _shamt_=0
+
+endif::[]
 
 [#rvy_zalrsc_insn_table, reftext="{rvy_zalrsc_ext_name}"]
 == {rvy_zalrsc_ext_name}
@@ -1501,7 +1501,7 @@ endif::[]
 ifndef::cheri_ratification_v1_only[]
 
 [[rv32y]]
-=== {cheri_base32_ext_name} Base Capability Instruction Set, Version 1.0
+== {cheri_base32_ext_name} Base Capability Instruction Set, Version 1.0
 
 <<rvy>> introduced the CHERI base ISA and the {rv64y_uni_base_name} encoding format, as the only defined {cheri_base64_ext_name} format.
 
