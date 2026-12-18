@@ -11,10 +11,43 @@ NOTE: The format is closely modeled upon features from CHERI v9 cite:[cheri-v9-s
 .Capability-encoding format for {rv64y_uni_base_name}
 [#cap_encoding_xlen64]
 ifdef::cheri_ratification_v1_only[]
-include::img/cap-encoding-xlen64-v1.edn[]
+[wavedrom, ,svg,subs=attributes+]
+....
+{reg: [
+  {bits: 64, name: 'Address'},
+  {bits:  3, name: 'BE'},
+  {bits: 11, name: 'B[13:3]'},
+  {bits:  3, name: 'TE'},
+  {bits:  9, name: 'T[11:3]'},
+  {bits:  1, name: 'EF'},
+  {bits:  1, name: 'CT'},
+  {bits: 16, name: 'Reserved'},
+  {bits:  1, name: 'P'},
+  {bits:  6, name: 'AP'},
+  {bits:  9, name: 'Res'},
+  {bits:  4, name: 'SDP'},
+], config: {bits: 128, lanes: 4, hspace: 1024}}
+....
 endif::[]
 ifndef::cheri_ratification_v1_only[]
-include::img/cap-encoding-xlen64.edn[]
+[wavedrom, ,svg,subs=attributes+]
+....
+{reg: [
+  {bits: 64, name: 'Address'},
+  {bits:  3, name: 'BE'},
+  {bits: 11, name: 'B[13:3]'},
+  {bits:  3, name: 'TE'},
+  {bits:  9, name: 'T[11:3]'},
+  {bits:  1, name: 'EF'},
+  {bits:  1, name: 'CT'},
+  {bits: 15, name: 'Reserved'},
+  {bits:  1, name: 'G'},
+  {bits:  1, name: 'P'},
+  {bits:  8, name: 'AP'},
+  {bits:  7, name: 'Res'},
+  {bits:  4, name: 'SDP'},
+], config: {bits: 128, lanes: 4, hspace: 1024}}
+....
 endif::[]
 
 NOTE: Reserved bits must be 0 in valid capabilities and are available for future extensions to {cheri_base_ext_name}.
