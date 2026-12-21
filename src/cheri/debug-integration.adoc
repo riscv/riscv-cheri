@@ -123,9 +123,15 @@ If a Program Buffer is implemented, this section shows how it can be configured 
 The minimum Program Buffer configuration to support {ctag} access in GPRs is specified as follows:
 
 * `hartinfo` must be implemented.
-* `hartinfo.nscratch` is at least 1 and the <<dscratch0_y>> register is implemented.
-* `hartinfo.datasize` is at least 1 and `hartinfo.dataaccess` is 0.
-* `abstractcs.progbufsize` is at least 4 if `dmstatus.impebreak` is 1, or at least 5 if `dmstatus.impebreak` is 0.
+* `hartinfo.datasize` is at least 1 and either:
+  ** `hartinfo.dataaccess` is 0, in which case:
+     *** `abstractcs.progbufsize` is at least 4 if `dmstatus.impebreak` is 1, or at least 5 if `dmstatus.impebreak` is 0.
+     *** `hartinfo.nscratch` is at least 1 and the <<dscratch0_y>> register is implemented.
+  ** `hartinfo.dataaccess` is 1, in which case:
+     *** `abstractcs.progbufsize` is at least 7 if `dmstatus.impebreak` is 1, or at least 8 if `dmstatus.impebreak` is 0.
+     *** `hartinfo.nscratch` is at least 2 and the <<dscratch0_y>> and <<dscratch1_y>> registers are implemented.
+     *** A root capability that can be exposed by <<drootc>> (selecting it via <<drootcsel>> if needed) grants store permission and has bounds covering the `data` registers at `hartinfo.dataaddr`.
+     *** If the address of that root capability is not 0, `abstractcs.progbufsize` is 1 greater, to allow an extra instruction (for example `{SCADDR_LC} {creg}3, {creg}3, x0`) to set its address to 0 so that `hartinfo.dataaddr` can be used as the store offset.
 
 [NOTE]
 ====
@@ -139,7 +145,7 @@ The sequences below demonstrate how a debugger can read and write a {ctag} in `{
 
 * `DXLEN` is 64, and
 * `hartinfo.dataaccess` is 0, and
-* `hartinfo.dataaddr` is 0xBF0, and
+* `hartinfo.dataaddr` is 0x7C0, and
 * `hartinfo.datasize` is 1, and
 * `hartinfo.nscratch` is at least 1, and
 * `dmstatus.impebreak` is 0, and
@@ -151,7 +157,7 @@ The sequences below demonstrate how a debugger can read and write a {ctag} in `{
 # Read {creg}1's {ctag} into data0
 csrrw  {creg}2, dscratch0, {creg}2
 {gctag_lc}  x2, {creg}1
-csrw   0xBF0, x2
+csrw   0x7C0, x2
 csrrw  {creg}2, dscratch0, {creg}2
 ebreak
 
@@ -162,6 +168,24 @@ csrr    {creg}2, drootc
 csrrw   {creg}2, dscratch0, {creg}2
 ebreak
 ----
+
+With `hartinfo.dataaccess = 1`, and other parameters the same except `abstractcs.progbufsize = 8` and `hartinfo.nscratch = 2`, the sequence for writes is unchanged, and the read sequence is instead the following, assuming `drootcsel` has been set to a writable root covering the `dataaddr` region and `drootc.address` is 0:
+[source,subs=attributes+]
+----
+# Read {creg}1's {ctag} into data0
+csrrw  {creg}2, dscratch0, {creg}2
+csrrw  {creg}3, dscratch1, {creg}3
+csrr   {creg}3, drootc
+{gctag_lc}  x2, {creg}1
+sw     x2, 0x7C0({creg}3)
+# Conservatively don't write {creg}3 back as it is a root cap
+csrr   {creg}3, dscratch1
+csrrw  {creg}2, dscratch0, {creg}2
+ebreak
+----
+
+NOTE: In the first example `hartinfo.dataaddr` (0x7C0) is a CSR number, because `hartinfo.dataaccess` is 0.
+In the second example the same value is a memory address, because `hartinfo.dataaccess` is 1, and is used as the offset of the store relative to the root capability.
 
 The write sequence builds `{creg}1` using the root capability currently exposed by <<drootc>>.
 `{creg}1` 's {ctag} is only set if `{creg}1` is a _capability subset_ of that root.
@@ -174,8 +198,8 @@ using normal Access Register abstract commands.
 The above instruction sequences utilize these guarantees provided by
 the _RISC-V Debug Specification_:
 
-* When `hartinfo.nscratch` is greater than 0, the <<dscratch0_y>> register
-  is guaranteed to retain its value within a single abstract command.
+* When `hartinfo.nscratch` is greater than 0, the dscratch registers
+  are guaranteed to retain their value within a single abstract command.
 
 +
 If <<dscratch0_y>> were known to be preserved between abstract commands,
