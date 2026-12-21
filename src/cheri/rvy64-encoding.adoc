@@ -41,10 +41,10 @@ ifndef::cheri_ratification_v1_only[]
   {bits:  1, name: 'EF'},
   {bits:  1, name: 'CT'},
   {bits: 15, name: 'Reserved'},
-  {bits:  1, name: 'G'},
+  {bits:  1, name: 'nG'},
   {bits:  1, name: 'P'},
-  {bits:  8, name: 'AP'},
-  {bits:  7, name: 'Res'},
+  {bits:  7, name: 'AP'},
+  {bits:  8, name: 'Res'},
   {bits:  4, name: 'SDP'},
 ], config: {bits: 128, lanes: 4, hspace: 1024}}
 ....
@@ -61,11 +61,11 @@ The bit ranges in <<cap_encoding_xlen64_field_table>> are relative to the 64-bit
 | SDP        | 63:60     | <<SDP-field64, Software-Defined Permissions>>.
 | AP
 ifdef::cheri_ratification_v1_only[| 50:45]
-ifndef::cheri_ratification_v1_only[| 52:45]
+ifndef::cheri_ratification_v1_only[| 51:45]
 | <<AP-field, Architectural Permissions>>, see <<cap_perms_encoding64>>.
 | P          | 44        | <<p_bit, Pointer Mode>> (<<section_cheri_hybrid_ext>> only).
 ifndef::cheri_ratification_v1_only[]
-| G          | 43        | <<zylevels1_gl_flag, Global (G) flag>> (<<section_zylevels1>> only).
+| nG         | 43        | <<zylevels1_gl_flag, Global (G) flag>> (stored inverted, <<section_zylevels1>> only).
 endif::[]
 | CT         | 27        | <<sec_cap_type, Capability Type field>>.
 | EF         | 26        | Exponent format for the <<section_cap_bounds,capability bounds>> decoding, see <<rvy64_uni_base_name_bndsenc_param_summary>>.
@@ -89,8 +89,8 @@ ifndef::cheri_ratification_v1_only[]
 <<section_zylevels1>>::
 When <<section_zylevels1>> is implemented:
 +
-* The <<zylevels1_gl_flag>> is implemented, otherwise _reserved zero_.
-* The <<AP-field>> includes <<zylevels1_lg_perm>> and <<zylevels1_sl_perm>>, otherwise both are _reserved zero_.
+* The `nG` field (encoding the inverted <<zylevels1_gl_flag>>) is implemented, otherwise _reserved zero_.
+* `AP[6]` is implemented to encode <<zylevels1_lg_perm>> and <<zylevels1_sl_perm>> (see <<cap_perms_encoding64>>), otherwise _reserved zero_.
 endif::[]
 
 ==== Capability-Encoding Format Parameter Summary
@@ -120,6 +120,7 @@ endif::[]
 The permissions field is {cap_rv64_perms_width} bits wide and is encoded as shown in xref:cap_perms_encoding64[xrefstyle=short].
 Some bit patterns are _reserved_ because they encode illegal combinations of permissions (see xref:sec_permission_transitions[xrefstyle=short]).
 
+ifdef::cheri_ratification_v1_only[]
 .Encoding of architectural permissions for {rv64y_uni_base_name}
 [#cap_perms_encoding64,align="center",options=header,cols="^10%,90%",width="75%"]
 |==============================================================================
@@ -130,23 +131,101 @@ Some bit patterns are _reserved_ because they encode illegal combinations of per
 | 3   | <<x_perm>>
 | 4   | <<asr_perm>>
 | 5   | <<lm_perm>>
-ifndef::cheri_ratification_v1_only[]
-| 6   | <<zylevels1_lg_perm>> (<<section_zylevels1>>)
-| 7   | <<zylevels1_sl_perm>> (<<section_zylevels1>>)
+|==============================================================================
 endif::[]
+ifndef::cheri_ratification_v1_only[]
+.Encoding of architectural permissions for {rv64y_uni_base_name}
+[#cap_perms_encoding64,align="center",options=header,cols="45%,55%",width="80%"]
+|==============================================================================
+| Permission | Decoding (`AP[6:0]`)^1^
+| <<c_perm>> | `AP[0] \| AP[6]`
+| <<w_perm>> | `AP[1] ^ (AP[6] & AP[0] & AP[2])`
+| <<r_perm>> | `AP[2] ^ (AP[6] & AP[0] & AP[1])`
+| <<x_perm>> | `AP[3]`
+| <<asr_perm>> | `AP[4]`
+| <<lm_perm>> | `AP[5]`
+| <<zylevels1_lg_perm>> (<<section_zylevels1>>) | `AP[0] & AP[2]`
+| <<zylevels1_sl_perm>> (<<section_zylevels1>>) | `AP[0] & AP[1]`
 |==============================================================================
 
-NOTE: Future extensions that define new permissions must augment <<cap_perms_encoding64>> and follow the <<sec_perm_encoding_forward_compat>> rules.
+^1^ When `AP[6]=0` (including when <<section_zylevels1>> is not implemented), `AP[5:0]` is a simple one-bit-per-permission bitfield (`C`, `W`, `R`, `X`, `ASR`, `LM`) with <<zylevels1_lg_perm,LG>> and <<zylevels1_sl_perm,SL>> granted whenever their dependencies hold, so all base encodings remain identical with and without <<section_zylevels1>>.
+When `AP[6]=1`, <<c_perm,C>> is implicitly granted and <<zylevels1_lg_perm,LG>>, <<zylevels1_sl_perm,SL>>, or both are cleared.
 
-ifndef::cheri_ratification_v1_only[]
-WARNING: The {rv64y_uni_base_name} encoding of the permissions and metadata added by <<section_zylevels1>> (<<zylevels1_gl_flag,G>>, <<zylevels1_lg_perm,LG>>, and <<zylevels1_sl_perm,SL>>) will change in a future release because the current encoding does not yet adhere to the <<sec_perm_encoding_forward_compat>> rules.
+////
+Full AP[6:0] bit-pattern allocation for Zylg and a candidate separate-root Zyseal placement in currently reserved base patterns (0x22 = S, 0x24 = U, 0x26 = S, U, using is_seal = AP[5] & ~AP[0] & ~AP[6]; all 16 base ASR-without-X slots remain unused).
+
+.Valid RV64LYA `AP[6:0]` bit patterns for Zylg and separate-root Zyseal (57 valid; all other 71 patterns are reserved)
+[align="center",options="header",cols="^1,^2,4,^2"]
+|==============================================================================
+| Hex | `AP[6:0]` | Permissions | Source
+| `0x00` | `0_0_00_000` | None (`NULL`) | Base
+| `0x02` | `0_0_00_010` | W | Base
+| `0x03` | `0_0_00_011` | W, C, SL | Base
+| `0x04` | `0_0_00_100` | R | Base
+| `0x05` | `0_0_00_101` | R, C, LG | Base
+| `0x06` | `0_0_00_110` | R, W | Base
+| `0x07` | `0_0_00_111` | R, W, C, LG, SL | Base
+| `0x08` | `0_0_01_000` | X | Base
+| `0x0a` | `0_0_01_010` | W, X | Base
+| `0x0b` | `0_0_01_011` | W, C, SL, X | Base
+| `0x0c` | `0_0_01_100` | R, X | Base
+| `0x0d` | `0_0_01_101` | R, C, LG, X | Base
+| `0x0e` | `0_0_01_110` | R, W, X | Base
+| `0x0f` | `0_0_01_111` | R, W, C, LG, SL, X | Base
+| `0x18` | `0_0_11_000` | X, ASR | Base
+| `0x1a` | `0_0_11_010` | W, X, ASR | Base
+| `0x1b` | `0_0_11_011` | W, C, SL, X, ASR | Base
+| `0x1c` | `0_0_11_100` | R, X, ASR | Base
+| `0x1d` | `0_0_11_101` | R, C, LG, X, ASR | Base
+| `0x1e` | `0_0_11_110` | R, W, X, ASR | Base
+| `0x1f` | `0_0_11_111` | R, W, C, LG, SL, X, ASR | Base
+| `0x22` | `0_1_00_010` | S | Zyseal
+| `0x24` | `0_1_00_100` | U | Zyseal
+| `0x25` | `0_1_00_101` | R, C, LM, LG | Base
+| `0x26` | `0_1_00_110` | S, U | Zyseal
+| `0x27` | `0_1_00_111` | R, W, C, LM, LG, SL | Base
+| `0x2d` | `0_1_01_101` | R, C, LM, LG, X | Base
+| `0x2f` | `0_1_01_111` | R, W, C, LM, LG, SL, X | Base
+| `0x3d` | `0_1_11_101` | R, C, LM, LG, X, ASR | Base
+| `0x3f` | `0_1_11_111` | R, W, C, LM, LG, SL, X, ASR (`AP_MAX`) | Base
+| `0x42` | `1_0_00_010` | W, C | Zylg
+| `0x43` | `1_0_00_011` | R, W, C, SL | Zylg
+| `0x44` | `1_0_00_100` | R, C | Zylg
+| `0x45` | `1_0_00_101` | R, W, C, LG | Zylg
+| `0x46` | `1_0_00_110` | R, W, C | Zylg
+| `0x4a` | `1_0_01_010` | W, C, X | Zylg
+| `0x4b` | `1_0_01_011` | R, W, C, SL, X | Zylg
+| `0x4c` | `1_0_01_100` | R, C, X | Zylg
+| `0x4d` | `1_0_01_101` | R, W, C, LG, X | Zylg
+| `0x4e` | `1_0_01_110` | R, W, C, X | Zylg
+| `0x5a` | `1_0_11_010` | W, C, X, ASR | Zylg
+| `0x5b` | `1_0_11_011` | R, W, C, SL, X, ASR | Zylg
+| `0x5c` | `1_0_11_100` | R, C, X, ASR | Zylg
+| `0x5d` | `1_0_11_101` | R, W, C, LG, X, ASR | Zylg
+| `0x5e` | `1_0_11_110` | R, W, C, X, ASR | Zylg
+| `0x63` | `1_1_00_011` | R, W, C, LM, SL | Zylg
+| `0x64` | `1_1_00_100` | R, C, LM | Zylg
+| `0x65` | `1_1_00_101` | R, W, C, LM, LG | Zylg
+| `0x66` | `1_1_00_110` | R, W, C, LM | Zylg
+| `0x6b` | `1_1_01_011` | R, W, C, LM, SL, X | Zylg
+| `0x6c` | `1_1_01_100` | R, C, LM, X | Zylg
+| `0x6d` | `1_1_01_101` | R, W, C, LM, LG, X | Zylg
+| `0x6e` | `1_1_01_110` | R, W, C, LM, X | Zylg
+| `0x7b` | `1_1_11_011` | R, W, C, LM, SL, X, ASR | Zylg
+| `0x7c` | `1_1_11_100` | R, C, LM, X, ASR | Zylg
+| `0x7d` | `1_1_11_101` | R, W, C, LM, LG, X, ASR | Zylg
+| `0x7e` | `1_1_11_110` | R, W, C, LM, X, ASR | Zylg
+|==============================================================================
+////
 endif::[]
+
+NOTE: Future extensions that define new permissions must augment <<cap_perms_encoding64>> and follow the <<sec_perm_encoding_forward_compat>> rules.
 
 [NOTE]
 ====
 
 ifdef::cheri_ratification_v1_only[There are 7 bits in total allocated to the <<AP-field>> and the <<p_bit>>.]
-ifndef::cheri_ratification_v1_only[There are 9 bits in total allocated to the <<AP-field>> and the <<p_bit>>.]
+ifndef::cheri_ratification_v1_only[There are 8 bits in total allocated to the <<AP-field>> and the <<p_bit>>.]
 
 ifdef::cheri_ratification_v1_only[* There are 9 valid combinations of C, W, R, and LM.]
 ifndef::cheri_ratification_v1_only[* There are 18 valid combinations of C, W, R, LM, LG, and SL.]
@@ -154,7 +233,7 @@ ifndef::cheri_ratification_v1_only[* There are 18 valid combinations of C, W, R,
 * The two groups are fully orthogonal.
 
 ifdef::cheri_ratification_v1_only[Therefore, there are 45 valid combinations encoded in 7 bits.]
-ifndef::cheri_ratification_v1_only[Therefore, there are 90 valid combinations encoded in 9 bits.]
+ifndef::cheri_ratification_v1_only[Therefore, there are 90 valid combinations encoded in 8 bits.]
 
 Future extensions or capability-encoding formats may leverage these reserved patterns to implement a more compact joint <<AP-field>> and <<p_bit>> encoding that is fully _compatible for all software_ to increase the number of reserved bits.
 
@@ -611,6 +690,9 @@ endif::[]
 The NULL capability is represented with 0 in all fields including the {ctag}.
 This implies that it has no permissions and its exponent E is CAP_MAX_E ({cap_rv64_exp_max}).
 The exponent value causes its bounds to cover the entire address space, but no permissions are granted and so it cannot successfully be used to grant authorization.
+ifndef::cheri_ratification_v1_only[]
+When <<section_zylevels1>> is implemented, <<null-cap>> is a <<levels_globalcap>> with no permissions.
+endif::[]
 
 [#section_infinite_cap_encoding]
 ==== Infinite Capability Encoding
@@ -625,6 +707,9 @@ This encoding is for an _Infinite Capability_ value, which grants all permission
 | {ctag_title}  | one   | Capability is valid
 | <<SDP-field64,SDP>> | ones  | Grants all permissions
 | <<AP-field,AP>>     | AP_MAX | Grants all permissions
+ifndef::cheri_ratification_v1_only[]
+| nG            | zero  | <<levels_globalcap,Global capability>> (if <<section_zylevels1>> is implemented)
+endif::[]
 | CT            | zero  | Unsealed
 | EF            | zero  | Internal exponent format
 | T             | zeros | Top bound address bits
