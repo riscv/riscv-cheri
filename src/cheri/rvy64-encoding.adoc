@@ -67,6 +67,9 @@ ifndef::cheri_ratification_v1_only[| 52:45]
 ifndef::cheri_ratification_v1_only[]
 | G          | 43        | <<zylevels1_gl_flag, Global (G) flag>> (<<section_zylevels1>> only).
 endif::[]
+ifndef::cheri_ratification_v1_only[]
+| PTY[1:0]   | 31:30     | <<section_zyparity,Interleaved even parity bits>> (<<section_zyparity>> only).
+endif::[]
 | CT         | 27        | <<sec_cap_type, Capability Type field>>.
 | EF         | 26        | Exponent format for the <<section_cap_bounds,capability bounds>> decoding, see <<rvy64_uni_base_name_bndsenc_param_summary>>.
 | T[11:3]    | 25:17     | Top bound address field for the <<section_cap_bounds,capability bounds>> decoding, see <<rvy64_uni_base_name_bndsenc_param_summary>>.
@@ -625,6 +628,9 @@ This encoding is for an _Infinite Capability_ value, which grants all permission
 | {ctag_title}  | one   | Capability is valid
 | <<SDP-field64,SDP>> | ones  | Grants all permissions
 | <<AP-field,AP>>     | AP_MAX | Grants all permissions
+ifndef::cheri_ratification_v1_only[]
+| PTY[1:0]      | calculated | <<section_zyparity,Interleaved even parity bits>> (<<section_zyparity>> only).
+endif::[]
 | CT            | zero  | Unsealed
 | EF            | zero  | Internal exponent format
 | T             | zeros | Top bound address bits
