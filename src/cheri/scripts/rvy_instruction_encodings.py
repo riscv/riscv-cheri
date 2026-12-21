@@ -525,7 +525,7 @@ def get_custom3_insts():
         next_rtype("YSEALE", rs1="{cs1}=0", rs2="{cs2}", rd="{cd}", rs1_label="src1=0"),
         # YSEALT shares the YSEALE funct7: YSEALE is cs1=x0 and YSEALT is cs1!=x0.
         RVYRType3Op("YSEALT", f7=last_r3_f7_idx, rs1=CS1_NEQ_X0, rs2="{cs2}", rd="{cd}", ext="Zyseal"),
-        next_rtype("YUNSEALT", rs1="{cs1}", rs2="{cs2}", rd="{cd}", ext="Zyseal"),
+        next_rtype("YUNSEALT", rs1=CS1_NEQ_X0, rs2="{cs2}", rd="{cd}", ext="Zyseal"),
         next_rtype("YMODEW", rs1="{cs1}", rd=f"{{cd}}{NEQ}0", ext="Zyhybrid"),
         RVYRType3Op(
             "YMODESWY",
