@@ -154,7 +154,7 @@ The sequences below demonstrate how a debugger can read and write a {ctag} in `{
 
 [source,subs=attributes+]
 ----
-# Read {creg}1's {ctag} into data0
+# Read {creg}1's {ctag} into data0 (when hartinfo.dataaccess is 0)
 csrrw  {creg}2, dscratch0, {creg}2
 {gctag_lc}  x2, {creg}1
 csrw   0x7C0, x2
@@ -169,16 +169,16 @@ csrrw   {creg}2, dscratch0, {creg}2
 ebreak
 ----
 
-With `hartinfo.dataaccess = 1`, and other parameters the same except `abstractcs.progbufsize = 8` and `hartinfo.nscratch = 2`, the sequence for writes is unchanged, and the read sequence is instead the following, assuming `drootcsel` has been set to a writable root covering the `dataaddr` region and `drootc.address` is 0:
+With `hartinfo.dataaccess = 1`, and other parameters the same except `abstractcs.progbufsize = 8` and `hartinfo.nscratch = 2`, the sequence for writes is unchanged, and the read sequence is as follows. 
+In the sequence it is assumed that `drootcsel` has been set to a writable root covering the `dataaddr` region and that `drootc.address` is 0:
 [source,subs=attributes+]
 ----
-# Read {creg}1's {ctag} into data0
+# Read {creg}1's {ctag} into data0 (when hartinfo.dataaccess is 1)
 csrrw  {creg}2, dscratch0, {creg}2
 csrrw  {creg}3, dscratch1, {creg}3
 csrr   {creg}3, drootc
 {gctag_lc}  x2, {creg}1
 sw     x2, 0x7C0({creg}3)
-# Conservatively don't write {creg}3 back as it is a root cap
 csrr   {creg}3, dscratch1
 csrrw  {creg}2, dscratch0, {creg}2
 ebreak
