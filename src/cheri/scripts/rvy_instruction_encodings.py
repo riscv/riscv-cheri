@@ -174,7 +174,7 @@ class Instruction(TableEntry):
 
     @property
     def is_post_v1(self) -> bool:
-        return self.ext in ("Zybndsrdw", "Zyseal")
+        return self.ext in ("Zybndsrdw", "Zyseal", "Zyfencervk")
 
     @classmethod
     def as_merged_wavedrom(cls, instructions, include_header: bool = False, collapse_identical_labels: bool = True) -> list[str]:
@@ -549,6 +549,7 @@ def get_custom3_insts():
             rd_label="{cd}=0",
             ext="Zyhybrid",
         ),
+        next_rtype("YFENCE.RVK", rs1="rs1", rs2="rs2=0", rd="rd=0", rs1_label="src", rs2_label="rs2=0", rd_label="rd=0", ext="Zyfencervk"),
         next_rtype("YBNDSRDW", rs1="{cs1}", rd="{cd}", ext="Zybndsrdw"),
         next_rtype("YSH1ADD", rs1="rs1", rs2="{cs2}", rd="{cd}", ext="Zba"),
         next_rtype("YSH2ADD", rs1="rs1", rs2="{cs2}", rd="{cd}", ext="Zba"),

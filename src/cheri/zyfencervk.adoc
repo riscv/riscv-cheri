@@ -1,0 +1,232 @@
+[#rvy_fencervk_insn_ext,reftext="{rvy_fencervk_insn_ext_name}"]
+== "{rvy_fencervk_insn_ext_name}" Extension for Revocation Fencing
+
+IMPORTANT: {not_v1_ratification_package_experimental}
+
+This extension adds a single instruction, <<YFENCE_RVK>>, which orders explicit stores before younger implicit accesses used for revocation mechanisms, and synchronizes any revocation related memory tables or caching.
+
+=== Revocation Memory
+
+{cheri_priv_crg_ext} offers Use-After-Reallocation protection for CHERI systems.
+
+Stronger Use-After-Free schemes are available, listed in publication order:
+
+* https://www.usenix.org/conference/usenixsecurity26/presentation/guelmez[`PICASSO`].
+* https://arxiv.org/html/2608.26353v1[`FRESCO`].
+* https://arxiv.org/abs/2609.11590[`CHERI-D Reincarnate`].
+
+All are still in research, and all share a single common property, of conditionally authorizing data memory accesses by an additional implicit memory load.
+
+The schemes all add a field to the capability metadata that gives the necessary information:
+
+* Whether an implicit load is required to check the dereference (i.e. the capability is revocable).
+* How to calculate the address needed for the implicit load.
+** The address calculation may also refer to additional architectural state, such as CSR state.
+The contents of that memory address are _implicitly_ loaded to authorize every access.
+
+In a similar manner to a DTLB structure being used to authorize data memory accesses, and the use of SFENCE.VMA to synchronize the data structure, this gives the concept of a _Revocation Memory_ which is synchronized with the <<YFENCE_RVK>> instruction.
+
+_Revocation Memory_ may be a single block of memory, or may be distributed.
+The exact usage varies for each revocation scheme.
+The common definition is that it refers to any memory location which can be implicitly read to authorize a _revocable_ data memory access.
+It does not have special memory attributes, and is likely to be part of main memory, allocated by the OS and/or memory allocators.
+
+[NOTE]
+====
+The basic idea is that dynamically allocated (i.e. revocable) pointers have metadata bits set to indicate that they are subject to an additional authorization check against a value in _Revocation Memory_ before the data memory access can proceed.
+
+The check involves looking at the state of one or more bits of _Revocation Memory_.
+
+The principle is:
+
+* When allocating memory by a call to _malloc()_ (or similar), the memory allocator updates one or more bits of _Revocation Memory_ which will match the value(s) required by the newly allocated capability.
+* On calling free() the _Revocation Memory_ is updated to mismatch the previously expected value(s), thereby deactivating (i.e. revoking) existing capabilities.
+* On calling malloc() again, the allocator can reallocate the previously freed memory by updating the _Revocation Memory_ to authorize only the newly allocated capability, leaving the old one, and any derived from it, valid but revoked (i.e. unable to access memory).
+** In due course a memory sweep is likely to invalidate the revoked capabilities.
+====
+
+If _Revocation Memory_ is mapped to memory with the cacheability PMA then incoherent copies may be stored locally in a similar manner to incoherent caching in the DTLB.
+
+Explicit stores by a hart that update _Revocation Memory_ and are visible to that hart will eventually become visible within a bounded timeframe to subsequent implicit accesses by that hart to _Revocation Memory_, without any need for fencing.
+
+[NOTE]
+====
+This scheme is similar to DTLB caching structures but with the _bounded timeframe_ clause in addition, which is the same clause as in Svvptc, but applies to all updates of _Revocation Memory_ and not only to invalid to valid transitions.
+
+This property is automatically met if the _Revocation Memory_ is not mapped to memory with the cacheability PMA.
+If it is, then this property can be achieved by periodically refetching any potentially stale copies of _Revocation Memory_.
+====
+
+[NOTE]
+====
+<<YFENCE_RVK>> and the concept of _Revocation Memory_ is designed to meet the all the requirements of synchronizing:
+
+* The PVT-Buffer from PICASSO and FRESCO, and
+* The ObjID Buffer from CHERI-D Reincarnate.
+
+The intention is that any of those schemes can be built on top of this extension.
+====
+
+[#yfence_remote_harts]
+=== Remote Harts
+
+If _Revocation Memory_ is mapped to memory with the coherence and cacheability PMAs (i.e. cache-coherent memory) then the same bounded timeframe definition extends to all remote harts which also map the _Revocation Memory_ into cache-coherent memory.
+
+[NOTE]
+====
+The reason is to support a common use case which is for one hart to allocate memory, and one or more other harts to consume the memory.
+It also supports process migration.
+
+After allocation, without issuing a remote <<YFENCE_RVK>>, the remote hart(s) may / may not fault on the first memory access using the newly allocated capability, depending on whether the local copy of _Revocation Memory_ has seen the update.
+Therefore the remote hart(s) may trap on the first access and then the handler will check that the access _is_ authorized, and then issue a <<YFENCE_RVK>> before returning and re-executing the access.
+
+Performance may be improved in this case by the implementation re-fetching the necessary _Revocation Memory_ address before raising a trap on a failed access, in case the local copy is stale.
+
+When the memory is freed, updating the _Revocation Memory_ should deactivate (i.e. revoke) pointers on other harts.
+It is expensive to issue an IPI to stop every hart and issue a <<YFENCE_RVK>>, so the bounded timeframe requirement means that any copies of the allocated capability, or capabilities derived from it, on remote harts will be deactivated (i.e. revoked) _eventually_.
+
+This method allows _Revocation Memory_ caches on remote harts to remain coherent, albeit after a delay, without the need to make their contents visible to the coherency system.
+Therefore it avoids the need for _Revocation Memory_ caching to respond to snoop requests.
+
+Implementations may choose to invalidate any _Revocation Memory_ caches when entering or exiting WFI, or other low power state, as the contents may have become stale.
+
+====
+
+Remote coherent harts see the store to _Revocation Memory_ correctly ordered with other accesses if the <<yfence_rvk_recommended,recommended code sequence>> below is used.
+However, because remote harts do not see the <<YFENCE_RVK>>, there is no guaranteed ordering between a _remote_ update of _Revocation Memory_ and any _local_ accesses which have an implicit dependency on it.
+
+[NOTE]
+====
+An implementation may check _Revocation Memory_ in parallel with the translation check, and then hold pre-authorized stores in a store buffer for a long period of time.
+This may give a long delay between authorization and broadcast of revocable stores.
+
+This is a valid implementation, but in theory can cause the following vulnerability:
+
+* Hart A calls free() and revokes the capabilities.
+* Hart B has stores in flight, which were authorized before the revocation, writing to the freed memory region.
+* Hart A calls malloc(), zeros and then reallocates the same memory region.
+* Hart B finally drains the pre-authorized stores, which pass a secret into the newly zeroed memory region.
+
+In practice many cycles are likely to elapse before the memory is reallocated, and a possible mitigation is to hold a small quarantine list so that freed memory isn't reallocated next.
+
+An interrupt whose handler executes <<YFENCE_RVK>> to synchronize all _Revocation Memory_, or another synchronization mechanism, is required to _precisely_ synchronize the updates on remote harts for stronger use-after-free prevention.
+
+Another possible mitigation is to broadcast authorized (i.e. revocable) stores quickly without storing them in a store buffer for a prolonged period to reduce the time between authorization and broadcast.
+
+====
+
+It is legal for a multi-hart implementation to use an implementation defined mechanism to precisely synchronize remote harts when <<YFENCE_RVK>> is issued.
+
+[#yfence_rvk_recommended]
+=== Recommended Code Sequence
+
+RVWMO gives no ordering between implicit and explicit accesses, and so a software sequence is required to reliably revoke capabilities on the local hart.
+It is not possible for an explicit store to cause younger instructions to trap through their implicit dependency on it.
+However, it _is_ possible for younger implicit accesses to implicitly load stale values.
+
+NOTE: The example is taken from PICASSO, but is easily modified to match CHERI-D or other similar schemes.
+
+The recommended code sequence for safely updating _Revocation Memory_ is:
+[source]
+----
+# PICASSO sets / clears individual bits in Revocation Memory
+#  to authorize / revoke capabilities.
+# In this example accesses before the AMOAND are authorized,
+#  and accesses after the YFENCE.RVK are not.
+#
+# x6 is the mask to clear the authorization bits in memory (termed PVBs).
+# x3 is the address used for authorization
+#
+amoand.d.rl x0, x6, (x3); # clear authorization bit (PVB)
+yfence.rvk x3;            # order AMOAND before younger authorization checks,
+                          # and sync the PVB at x3
+----
+
+The AMOAND has _release_ semantics, to ensure that younger data memory accesses cannot issue ahead of it, which risks them being authorized before the PVB has been cleared.
+The <<YFENCE_RVK>> `x3` synchronizes enough _Revocation Memory_ for the address in `x3` to be used by younger implicit accesses, so that they see the updated value.
+For PICASSO/FRESCO that is a single bit, and for CHERI-D it is one or two bytes.
+
+[NOTE]
+====
+Acquire ordering (`.aq`) on the AMOAND would ensure that other harts see the updated enable before they see any memory accesses which depend upon it.
+This may not be a useful property in itself, as a local YFENCE.RVK is required before the updated enables take effect.
+Software is free to add `.aq` if necessary.
+====
+
+=== Examples of Unsafe and Safe Code Sequences
+
+In all of the following examples, the first memory access is authorized, and the second access should not be.
+
+Unsafe Example 1::
+[source]
+----
+204: sd x1, 0(x2);   # x2 is authorized
+208: sd x0, 0(x3);   # store zero to the enable
+20c: sd x4, 0(x5);   # x5 depends on the same enable as the SD at 204
+----
+
+* The SD at 204 cannot fault, because it is older than the store at 208 which clears the enable.
+* There is no YFENCE.RVK after the store at 208, so the SD at 20c _may_ or _may not_ fault.
+** Both are valid outcomes.
+* There is also no release ordering, so other harts may see the enable cleared before they see the SD at 204.
+
+Unsafe Example 2::
+[source]
+----
+204: sd x1, 0(x2);          # x2 is authorized
+208: amoand.d x0, x6, (x3); # store zero to the enable
+20c: sd x4, 0(x5);          # x5 depends on the same enable as the SD at 204
+----
+
+* The SD at 204 cannot fault, because it is older than the AMOAND at 208 which clears the enable.
+* There is no YFENCE.RVK after the AMOAND, so the SD at 20c _may_ or _may not_ fault.
+** Both are valid outcomes.
+* There is also no release ordering, so other harts may see the enable cleared before they see the SD at 204.
+
+Unsafe Example 3::
+[source]
+----
+204: sd x1, 0(x2);          # x2 is authorized
+208: fence rw, w;           # release: order all older loads and stores before the AMOAND
+20c: amoand.d x0, x6, (x3); # store zero to the enable
+210: sd x4, 0(x5);          # x5 depends on the same enable as the SD at 204
+----
+
+In this example:
+
+* The FENCE at PC 208 orders all older loads and stores, including the SD at 204, before the store made by the AMOAND, which gives the release ordering, so all harts see the SD at 204 before they see the cleared enable.
+* The SD at 204 cannot fault in any case, because it is older than the AMOAND.
+* However, there is no YFENCE.RVK after the AMOAND, so the SD at 210 _may_ or _may not_ fault.
+** Both are valid outcomes.
+* There is also no acquire ordering, so other harts may see a successful SD at 210 before they see the enable cleared.
+** Adding acquire ordering would fix this, but not the missing YFENCE.RVK, so the sequence would still be unsafe on the local hart.
+
+Safe Example 4::
+[source]
+----
+204: sd x1, 0(x2);          # x2 is authorized
+208: fence rw, w;           # release: order all older loads and stores before the AMOAND
+20c: amoand.d x0, x6, (x3); # store zero to the enable
+210: yfence.rvk x3;         # Synchronize x3 in the Revocation Memory
+214: sd x4, 0(x5);          # x5 depends on the same enable as the SD at 204
+----
+
+In this example:
+
+* The FENCE at PC 208 provides the release ordering, so all harts see the SD at 204 before they see the cleared enable.
+* The YFENCE.RVK at PC 210 orders the explicit store to enable made by the AMOAND before the implicit accesses which authorize all younger loads and stores, and synchronizes the _Revocation Memory_ at `x3`, which the AMOAND updated.
+** Therefore the SD at 214 _must_ fault.
+* Neither the `aq` nor the `rl` bit is required on the AMOAND.
+
+Safe Example 5 uses the <<yfence_rvk_recommended, recommended code sequence>>::
+[source]
+----
+204: sd x1, 0(x2);             # x2 is authorized
+208: amoand.d.rl x0, x6, (x3); # store zero to the enable with release ordering
+20c: yfence.rvk x3;            # order AMOAND before younger checks, sync Revocation Memory at x3
+210: sd x4, 0(x5);             # x5 depends on the same enable as the SD at 204
+----
+
+The <<yfence_rvk_recommended, recommended code sequence>> uses the fewest instructions.
+
+include::insns/fence_rvk.adoc[]

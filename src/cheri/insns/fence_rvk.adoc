@@ -1,0 +1,56 @@
+<<<
+
+[#YFENCE_RVK,reftext="YFENCE.RVK"]
+=== YFENCE.RVK ({rvy_fencervk_insn_ext_name})
+
+Synopsis::
+Order memory accesses with respect to updates of _Revocation Memory_, and synchronize any revocation memory caching.
+
+Mnemonic::
+`yfence.rvk rs1, x0` +
+`yfence.rvk rs1` (for `rs2=x0`) +
+`yfence.rvk` (for `yfence.rvk x0, x0`)
+
+Encoding::
+include::wavedrom/fence_rvk.adoc[]
+
+NOTE: `rd` and `rs2` are encoded as `x0`.
+ `rs2` is reserved for a future extension which specifies an ASID, and so all values of `rs2{ne}x0` and `rd{ne}x0` are reserved.
+
+Description::
+Guarantee that any previous _explicit_ stores to _Revocation Memory_ which are already visible to the _local_ hart are ordered before the implicit accesses to _Revocation Memory_ made to authorize subsequent instructions, and synchronize any _Revocation Memory_ caching, in the same way as `SFENCE.VMA` does for stores to the page tables and implicit page table accesses.
++
+NOTE: <<YFENCE_RVK>> does not order explicit loads and stores with respect to each other, and so it does not include conventional FENCE behavior.
+ See the <<yfence_rvk_recommended,recommended code sequence>> for the intended usage.
++
+NOTE: <<YFENCE_RVK>> does not need _acquire_ semantics.
+ It orders the implicit _Revocation Memory_ checks of younger instructions against older explicit stores to _Revocation Memory_.
+ A younger load or store cannot perform its access until its implicit _Revocation Memory_ check has passed, and <<YFENCE_RVK>> ensures that the check cannot use a stale _Revocation Memory_ value to authorize the access.
++
+Where ordering of explicit accesses is required, for example to keep older accesses which are not revoked before the store which revokes them, a `FENCE` instruction or an AMO with the `rl` bit set can be used.
++
+The _Revocation Memory_ to be synchronized is selected by `rs1`, in the same way as for `SFENCE.VMA`:
++
+* If `rs1=x0`, all _Revocation Memory_ is synchronized.
+* If `rs1{ne}x0`, `rs1` holds the virtual address of _Revocation Memory_, and enough _Revocation Memory_ is synchronized to allow the address in `rs1` to be used by younger implicit accesses.
++
+NOTE: The amount depends on the revocation scheme, for example it is a single bit for PICASSO and one or two bytes for CHERI-D.
++
+NOTE: An implementation may synchronize more _Revocation Memory_ than is required, for example a whole cache line, or all of it.
++
+NOTE: `rs1` is not used to access memory, so it is not checked against any bounds or permissions, and it never causes an exception.
+ If the address is not in _Revocation Memory_, then nothing is required to be synchronized.
+ The address in `rs1` is a virtual address in the same address space as the implicit accesses to _Revocation Memory_.
++
+NOTE: There are no predecessor or successor operands, as <<YFENCE_RVK>> only orders stores to _Revocation Memory_ before younger implicit accesses to it.
++
+NOTE: Micro-architectures without _Revocation Memory_ caching, which access _Revocation Memory_ in order with other loads and stores, might implement <<YFENCE_RVK>> as a `NOP` as there is no additional work to be done.
++
+If the translation scheme is changed then `SFENCE.VMA`, `HFENCE.VVMA` or `HFENCE.GVMA` may need to be issued.
+These instructions are extended to always perform the operation of <<YFENCE_RVK>> to synchronize all _Revocation Memory_.
++
+NOTE: Extending the behavior of these instructions means that only malloc() and free() style functions need to be modified to include <<YFENCE_RVK>>.
+
+Operation::
++
+_No architectural effect_
