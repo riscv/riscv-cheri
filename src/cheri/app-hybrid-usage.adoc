@@ -61,8 +61,8 @@ box "User Mode (RVI Compatible)" #LightYellow
 participant "User App" as U
 end box
 
-K -> K: Prepare User DDC & PCC
-K -> K: Write target PCC to sepc\n(mode bit = {INT_MODE_VALUE})
+K -> K: Prepare User ddc & pc
+K -> K: Write target pc to sepc\n(mode bit = {INT_MODE_VALUE})
 K -> U: Execute ""sret"" (Switches to {cheri_int_mode_name_nofmt})
 U -> U: Execute App code
 U -> K: Trigger ""ecall"" or Exception (Switches to {cheri_cap_mode_name_nofmt})
@@ -81,11 +81,10 @@ To set up this environment and handle transitions, the following sequence is typ
   This capability only covers the library's code and read-only data section.
 .  **Setup Sandbox Environment:** Before running the library, the system sets <<ddc>> to NULL.
 This stops the library from accessing memory unless it uses specific capabilities given to it.
-.  **Invoke the Library:** The main program (in {cheri_int_mode_name}) calls the library using <<JALR_CHERI>>.
-This installs the capability into <<pcc>> and switches the mode to {cheri_cap_mode_name}.
-It also saves a return capability in the link register.
+.  **Invoke the Library:** A trampoline switches to {cheri_cap_mode_name} using <<MODESW_CAP>> and calls the library using <<JALR_CHERI>> (or sets the link register to an {cheri_int_mode_name} {sentry_cap_lc} and jumps with `JR`).
+This installs the library's capability into <<pcc>> and saves a return capability in the link register.
 .  **Return from the Library:** When finished, the library returns by jumping to the return capability in the link register.
-This switches the mode back to {cheri_int_mode_name}.
+If an {cheri_int_mode_name} return sentry was used, this switches directly back to {cheri_int_mode_name}; otherwise, the trampoline switches back using <<MODESW_INT>>.
 +
 [plantuml, target="lib-sandbox-transition", format="svg",subs=attributes+]
 ....
@@ -99,11 +98,11 @@ participant "Lib" as L
 end box
 
 M -> M: Create Library Code Capability\n(mode bit = {CAP_MODE_VALUE})
-M -> M: Set DDC to NULL
-M -> L: Call via ""JALR"" (Switches to {cheri_cap_mode_name_nofmt})
+M -> M: Set ddc to NULL
+M -> L: Execute ""{MODESW_CAP}"" then ""JALR""\n(Switches to {cheri_cap_mode_name_nofmt})
 L -> L: Execute Sandboxed Code
-L -> M: Return via return capability (Switches to {cheri_int_mode_name_nofmt})
-M -> M: Restore DDC
+L -> M: Return via return capability\n(Switches to {cheri_int_mode_name_nofmt})
+M -> M: Restore ddc
 
 @enduml
 ....
@@ -121,7 +120,7 @@ To set up this environment and handle transitions, the following sequence is typ
   This capability must cover all memory the non-CHERI library needs (heap, globals, and stack).
 .  **Invoke Non-CHERI Code:** The pure-capability program calls the non-CHERI code using <<JALR_CHERI>>.
 This switches the processor to {cheri_int_mode_name} and installs the restricted <<pcc>>.
-.  **Restore State on Return:** When the non-CHERI library returns (usually using a standard `JALR` instruction), the pure-capability program restores its state and sets <<ddc>> back to NULL.
+.  **Restore State on Return:** When the non-CHERI library returns (using a standard `JALR` to a return trampoline in {cheri_int_mode_name}), the trampoline switches back to {cheri_cap_mode_name} using <<MODESW_CAP>>, restores the pure-capability state, and sets <<ddc>> back to NULL.
 
 +
 [plantuml, target="purecap-calling-noncheri", format="svg",subs=attributes+]
@@ -136,11 +135,11 @@ participant "Non-CHERI Lib" as N
 end box
 
 P -> P: Create Non-CHERI Code Capability\n(mode bit = {INT_MODE_VALUE})
-P -> P: Load capability into DDC\n(heap, globals, stack)
+P -> P: Load capability into ddc\n(heap, globals, stack)
 P -> N: Call via ""JALR"" (Switches to {cheri_int_mode_name_nofmt})
 N -> N: Execute Legacy Code
-N -> P: Return via return capability (Switches to {cheri_cap_mode_name_nofmt})
-P -> P: Restore DDC to NULL
+N -> P: Return via ""JALR"" to trampoline,\nthen ""{MODESW_CAP}"" (Switches to {cheri_cap_mode_name_nofmt})
+P -> P: Restore ddc to NULL
 
 @enduml
 ....
@@ -157,7 +156,7 @@ The main difference is that the generated code (running in {cheri_int_mode_name}
   At the same time, it uses standard integer addresses for its own heap via <<ddc>>.
   This can be achieved by executing <<MODESW_CAP>> before the memory access and <<MODESW_INT>> to return back to address interpretation.
 * **Calling Runtime Helpers:** Runtime helper functions are given to the code as a {sentry_cap_lc}.
-   When the code calls these helpers, the processor automatically switches back to {cheri_cap_mode_name}.
+  The code executes <<MODESW_CAP>> and calls the helper using <<JALR_CHERI>>, which unseals and jumps to the helper in {cheri_cap_mode_name}.
   This lets the runtime run with full safety before returning to the JIT code.
 +
 [plantuml, target="hybrid-mode-transition", format="svg",subs=attributes+]
@@ -174,12 +173,12 @@ end box
 note over J: Running in {cheri_int_mode_name_nofmt}
 
 == Accessing C Runtime Data ==
-J -> J: Execute ""YMODESWY"" (Switches to {cheri_cap_mode_name_nofmt})
+J -> J: Execute ""{MODESW_CAP}"" (Switches to {cheri_cap_mode_name_nofmt})
 J -> J: Access runtime data using\nexplicit capabilities
-J -> J: Execute ""YMODESWI"" (Switches to {cheri_int_mode_name_nofmt})
+J -> J: Execute ""{MODESW_INT}"" (Switches to {cheri_int_mode_name_nofmt})
 
 == Calling Runtime Helpers ==
-J -> R: Call helper (Sealed Entry Point Capability) (Switches to {cheri_cap_mode_name_nofmt})
+J -> R: Execute ""{MODESW_CAP}"" then ""JALR"" to helper\n(Sealed Entry Point Capability)
 R -> R: Execute safe runtime code
 R -> J: Return to JIT code (Switches to {cheri_int_mode_name_nofmt})
 
