@@ -1188,9 +1188,9 @@ These rules affect the following <<rv32,base ISA>> instructions listed in <<tab_
 
 * Whenever the address field of the <<pcc>> is modified, it is _always_ updated using the semantics of the <<SCADDR>> instruction.
   This includes adding an offset to the <<pcc>> from direct jumps and branches for both the target address and the link register.
-  In this case, e.g., `new_{pcc} = {SCADDR}(old_{pcc}, offset)`
+  In this case, e.g., `new_{pcc} = {SCADDR}(old_{pcc}, old_{pcc}.address + offset)`
 * <<JALR_CHERI>> copies `{cs1}` into the <<pcc>>, and increments the address field with the offset.
-  In this case, e.g., `new_{pcc} = {SCADDR}(Unseal({cs1}), offset)`
+  In this case, e.g., `new_{pcc} = {SCADDR}(Unseal({cs1}), ({cs1}.address + offset) & ~1)`
 
 NOTE: Using {SCADDR} to update the <<pcc>> address can cause the target <<pcc>> {ctag} to be set to 0, that raises a _{cheri_excep_name_pc}_ on the target instruction.
 
