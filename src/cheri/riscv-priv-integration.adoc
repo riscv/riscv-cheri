@@ -771,7 +771,6 @@ compatible with RISC-V harts provided that <<pcc>> and <<ddc>> are set to
 
 If the effective address of the memory access is invalid, and the authorizing capability's bounds are not <<infinite_bounds,infinite>>, then raise a {cheri_excep_name_ld} or {cheri_excep_name_st} exception because the bounds cannot be reliably decoded.
 
-ifdef::cheri_ratification_v1_only[]
 === Pointer Masking
 
 The pointer masking extensions (Smmpm, Smnpm, Ssnpm) have no effect in {cheri_cap_mode_name}; the PMM setting for the effective privilege mode of the access is ignored.
@@ -786,9 +785,8 @@ In {cheri_int_mode_name} the ignore transformation is applied _before_ explicit 
 If software wishes to create a capability from a masked pointer, it must first apply the ignore transformation to the pointer.
 ====
 
-NOTE: A future extension may specify useful pointer masking behavior in {cheri_cap_mode_name}.
+NOTE: A future extension may specify useful pointer masking behavior in {cheri_cap_mode_name}, which will cause PMM to take effect.
 
-endif::[]
 
 ifndef::cheri_standalone_spec[]
 
