@@ -609,6 +609,11 @@ if __name__ == "__main__":
                 filename=output_file(args, "Zyhybrid_insns_table_body.adoc"),
                 header=header,
             ),
+            InsnTable(
+                extension="{cheri_seal_ext_name}",
+                filename=output_file(args, "Zyseal_insns_table_body.adoc"),
+                header=header,
+            ),
         ]
         for row in rows:
             for t in tables:

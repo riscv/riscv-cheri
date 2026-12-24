@@ -3,9 +3,21 @@
 [#YSEAL,reftext="{YSEAL}"]
 ==== {YSEAL}
 
-The behavior of the <<YSEAL>> instruction is extended to allow `{cs1}{ne}x0`.
+include::new_encoding_note.adoc[]
 
-Extended Description if `{cs1}{ne}x0`::
+Synopsis::
+{YSEAL_DESC}
+
+Mnemonic::
+`{YSEAL_LC} {cd}, {cs1}, {cs2}`
+
+Encoding::
+include::wavedrom/yseal.adoc[]
+
+NOTE: {YSEAL} requires a sealing authority and type in `{cs1}`, and so is only valid for `{cs1}{ne}x0`. +
+The encoding with `{cs1}=x0` decodes as <<SENTRY>>.
+
+Description::
 Construct, into `{cd}`, a sealed copy of the unsealed capability in `{cs2}`, using the type and authority from `{cs1}`.
 +
 Copy `{cs2}` into `{cd}`, and then...
