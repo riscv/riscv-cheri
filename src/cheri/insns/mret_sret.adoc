@@ -21,9 +21,9 @@ include::wavedrom/trap-return.adoc[]
 Description::
 Return from machine mode (MRET) or supervisor mode (SRET) trap handler.
 +
-MRET unseals <<mepc_y>> and writes the result into <<pcc>>.
+MRET unseals <<mepc_y>> if it is sealed ifndef::cheri_ratification_v1_only[as a <<sentry_cap>> ]and writes the result into <<pcc>>.
 +
-SRET unseals <<sepc_y>> and writes the result into <<pcc>>.
+SRET unseals <<sepc_y>> if it is sealed ifndef::cheri_ratification_v1_only[as a <<sentry_cap>> ]and writes the result into <<pcc>>.
 
 Exceptions::
 An illegal instruction exception is raised when <<pcc>> does not grant <<asr_perm>>.
