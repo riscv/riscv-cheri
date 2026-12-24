@@ -2,6 +2,10 @@
 import sys
 from rvy_instruction_encodings import get_custom3_insts
 
+def field_name(cell):
+    return cell.name.replace("{", "").replace("}", "").split("≠")[0].split("=")[0].split("[")[0]
+
+
 def generate_sail():
     instructions = get_custom3_insts()
 
@@ -12,11 +16,14 @@ def generate_sail():
         cells = sorted(insn.cells, key=lambda c: c.start)
 
         ast_args = []
+        widths = {}
         for cell in cells:
             if not cell.is_fixed:
-                name = cell.name.replace("{", "").replace("}", "").split("≠")[0].split("=")[0].split("[")[0]
+                name = field_name(cell)
                 if name not in ast_args:
                     ast_args.append(name)
+                # A field split across several cells (e.g. the SY offset) is one value.
+                widths[name] = widths.get(name, 0) + cell.start - cell.end + 1
 
         ast_name = insn.name.upper().replace(".", "_")
         inst_name = insn.name.lower().replace(".", "_")
@@ -25,14 +32,22 @@ def generate_sail():
 
         # encdec
         encdec_parts = []
+        remaining = dict(widths)
         for cell in reversed(cells): # MSB to LSB
             if cell.is_fixed:
                 encdec_parts.append(f"0b{cell.bit_str}")
             else:
-                name = cell.name.replace("{", "").replace("}", "").split("≠")[0].split("=")[0].split("[")[0]
+                name = field_name(cell)
                 length = cell.start - cell.end + 1
-                if name in ("rd", "rs1", "rs2", "rs3", "cd", "cs1", "cs2", "aq", "rl"):
+                if name in ("rd", "rs1", "rs2", "rs3", "cd", "cs1", "cs2"):
                     encdec_parts.append(f"encdec_reg({name})")
+                elif name in ("aq", "rl"):
+                    encdec_parts.append(f"bool_bit({name})")
+                elif widths[name] != length:
+                    # Slices of a split field, from its most significant bits down.
+                    hi = remaining[name] - 1
+                    remaining[name] -= length
+                    encdec_parts.append(f"{name}[{hi}..{remaining[name]}]")
                 else:
                     encdec_parts.append(f"{name} : bits({length})")
 
@@ -42,7 +57,11 @@ def generate_sail():
 
         # assembly
         asm_parts = [f'"{inst_name}"']
-        for i, arg in enumerate(ast_args):
+        if "aq" in ast_args and "rl" in ast_args:
+            # Ordering bits are a mnemonic suffix, not operands.
+            asm_parts.append("maybe_aqrl(aq, rl)")
+        operands = [arg for arg in ast_args if arg not in ("aq", "rl")]
+        for i, arg in enumerate(operands):
             if i == 0:
                 asm_parts.append("spc()")
             else:
@@ -52,13 +71,8 @@ def generate_sail():
                 asm_parts.append(f"cap_reg_name({arg})")
             elif arg in ("rd", "rs1", "rs2", "rs3"):
                 asm_parts.append(f"reg_name({arg})")
-            elif arg in ("aq", "rl"):
-                # Usually these might be printed differently, but we'll assume string literal or skip
-                # Actually, standard atomics might append .aq.rl to the mnemonic, but we'll leave it simple
-                asm_parts.append(f"reg_name({arg})")
             else:
-                length = next(c.start - c.end + 1 for c in insn.cells if not c.is_fixed and c.name.replace("{", "").replace("}", "").split("≠")[0].split("=")[0].split("[")[0] == arg)
-                asm_parts.append(f"hex_bits_{length}({arg})")
+                asm_parts.append(f"hex_bits_{widths[arg]}({arg})")
 
         assembly = f"mapping clause assembly = {ast_name}({args_str})\n"
         assembly += f"  <-> {' ^ '.join(asm_parts)}"
